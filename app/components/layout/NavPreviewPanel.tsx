@@ -26,7 +26,6 @@ import { cn } from "../ui/cn";
 
 export type NavPreviewId =
   | "/about"
-  | "/about-iist"
   | "/tracks"
   | "/timeline"
   | "/scoring"
@@ -578,6 +577,7 @@ function ContactPreview() {
 
 type MoreTileId =
   | "/about"
+  | "/about-iist"
   | "/submission"
   | "/fair-play"
   | "/faq"
