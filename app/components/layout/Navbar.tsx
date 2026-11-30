@@ -419,7 +419,7 @@ export function Navbar() {
       >
         <div className="command-deck-outer">
           <div className="command-deck-inner" data-private={mode === "full" ? "glass" : undefined}>
-            <div className="flex items-center gap-2.5 sm:gap-3">
+            <div className="flex items-center gap-2 sm:gap-3">
               <Link
                 href="/"
                 onClick={() => {
@@ -430,12 +430,12 @@ export function Navbar() {
                 aria-label={`${siteConfig.name} home`}
                 data-cursor="HOME"
               >
-                <span className="command-logo overflow-hidden rounded-full border border-border/80 bg-white p-0.5">
+                <span className="command-logo overflow-hidden rounded-full border-2 border-accent/60 bg-white p-0.5 shadow-[0_0_16px_rgba(249,115,22,0.32)]">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src="/logos/kosmodrome-logo.jpg"
-                    alt="Kosmodrome 2027 logo"
-                    className="size-7 rounded-full object-contain"
+                    alt="Dhanak 2K27 — Kosmodrome logo"
+                    className="size-8 rounded-full object-contain sm:size-9"
                   />
                 </span>
                 <span className="command-wordmark-text">
@@ -447,13 +447,13 @@ export function Navbar() {
                 </span>
               </Link>
 
-              <span className="hidden h-5 w-px bg-border/70 xl:block" aria-hidden="true" />
+              <span className="hidden h-6 w-px bg-border/80 sm:block" aria-hidden="true" />
 
-              <div className="hidden items-center gap-1.5 xl:flex" aria-label="Organiser and space partner">
+              <div className="hidden items-center gap-2 sm:flex" aria-label="Organiser and space partner">
                 <Link
-                  href="/about"
-                  title="Indian Institute of Space Science and Technology (IIST)"
-                  className="inline-flex size-8 items-center justify-center overflow-hidden rounded-full border border-border/80 bg-white p-0.5 transition-transform hover:scale-105"
+                  href="/about-iist"
+                  title="About IIST — Indian Institute of Space Science and Technology"
+                  className="inline-flex size-9 items-center justify-center overflow-hidden rounded-full border-2 border-primary/55 bg-white p-0.5 shadow-[0_0_16px_rgba(56,189,248,0.28)] transition-transform hover:scale-105 sm:size-10"
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
@@ -465,13 +465,13 @@ export function Navbar() {
                 <Link
                   href="/sponsors"
                   title="Official Space Partner: Kepler Aerospace"
-                  className="inline-flex h-8 items-center justify-center rounded-md border border-border/80 bg-white px-2 py-0.5 transition-transform hover:scale-105"
+                  className="hidden h-9 items-center justify-center rounded-lg border border-border/80 bg-white px-2.5 py-1 shadow-[0_0_14px_rgba(255,255,255,0.12)] transition-transform hover:scale-105 md:inline-flex"
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src="/logos/kepler-aerospace.png"
                     alt="Kepler Aerospace logo"
-                    className="h-5 w-auto object-contain"
+                    className="h-6 w-auto object-contain"
                   />
                 </Link>
               </div>

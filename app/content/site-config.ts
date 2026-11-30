@@ -59,6 +59,7 @@ export const siteConfig = {
 
   navLinks: [
     { label: "About", href: "/about" },
+    { label: "About IIST", href: "/about-iist" },
     { label: "Tracks", href: "/tracks" },
     { label: "Timeline", href: "/timeline" },
     { label: "Scoring", href: "/scoring" },
@@ -84,12 +85,11 @@ export const siteConfig = {
 
   moreNavLinks: [
     { label: "About", href: "/about" },
+    { label: "About IIST", href: "/about-iist" },
     { label: "Submission", href: "/submission" },
     { label: "Fair play", href: "/fair-play" },
     { label: "FAQ", href: "/faq" },
     { label: "Team portal", href: "/portal" },
-    { label: "Judging portal", href: "/judge" },
-    { label: "Admin portal", href: "/admin" },
     { label: "Contact", href: "/contact" },
   ] satisfies NavLink[],
 
@@ -98,6 +98,7 @@ export const siteConfig = {
       title: "Explore",
       links: [
         { label: "About", href: "/about" },
+        { label: "About IIST", href: "/about-iist" },
         { label: "Tracks", href: "/tracks" },
         { label: "Timeline", href: "/timeline" },
         { label: "Scoring", href: "/scoring" },
@@ -115,13 +116,11 @@ export const siteConfig = {
       ],
     },
     {
-      title: "Portals & More",
+      title: "More",
       links: [
         { label: "Prizes", href: "/prizes" },
         { label: "FAQ", href: "/faq" },
         { label: "Contact", href: "/contact" },
-        { label: "Judging portal", href: "/judge" },
-        { label: "Admin portal", href: "/admin" },
       ],
     },
   ] satisfies NavGroup[],

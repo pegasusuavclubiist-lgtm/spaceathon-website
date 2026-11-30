@@ -100,6 +100,11 @@ const stepFieldMatchers: Array<(key: string) => boolean> = [
     key === "seniorityConfirmed",
 ];
 
+function stepIndexForKey(key: string): number {
+  const idx = stepFieldMatchers.findIndex((matcher) => matcher(key));
+  return idx === -1 ? 0 : idx;
+}
+
 const fieldBase =
   "mt-2 w-full rounded-md border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted transition-colors";
 
@@ -128,7 +133,7 @@ function isAllowedUpload(file: File) {
   return (
     type.startsWith("image/") ||
     type === "application/pdf" ||
-    /\.(png|jpe?g|gif|webp|pdf)$/.test(name)
+    /\.(png|jpe?g|gif|webp|heic|heif|pdf)$/.test(name)
   );
 }
 
@@ -137,15 +142,18 @@ function validate(state: RegistrationState): FieldErrors {
 
   if (!state.teamName.trim()) {
     errors.teamName = "Enter a team name.";
+  } else if (state.teamName.trim().length < 2) {
+    errors.teamName = "Team name must be at least 2 characters.";
   }
 
   if (!state.track) {
     errors.track = "Select a track.";
   }
 
-  if (!state.leaderEmail.trim()) {
+  const normalizedLeader = state.leaderEmail.trim().toLowerCase();
+  if (!normalizedLeader) {
     errors.leaderEmail = "Enter the team leader email.";
-  } else if (!emailPattern.test(state.leaderEmail.trim())) {
+  } else if (!emailPattern.test(normalizedLeader)) {
     errors.leaderEmail = "Enter a valid email address.";
   }
 
@@ -169,13 +177,12 @@ function validate(state: RegistrationState): FieldErrors {
       errors[`${prefix}.fullName`] = "Enter the member's full name.";
     }
 
-    if (!member.email.trim()) {
+    const memberEmail = member.email.trim().toLowerCase();
+    if (!memberEmail) {
       errors[`${prefix}.email`] = "Enter an institutional email.";
-    } else if (!emailPattern.test(member.email.trim())) {
+    } else if (!emailPattern.test(memberEmail)) {
       errors[`${prefix}.email`] = "Enter a valid email address.";
-    } else if (
-      (emailCounts.get(member.email.trim().toLowerCase()) ?? 0) > 1
-    ) {
+    } else if ((emailCounts.get(memberEmail) ?? 0) > 1) {
       errors[`${prefix}.email`] =
         "This email is already used by another member.";
     }
@@ -193,6 +200,16 @@ function validate(state: RegistrationState): FieldErrors {
     } else if (!isAllowedUpload(member.collegeId)) {
       errors[`${prefix}.collegeId`] = "Use an image or PDF file.";
     }
+  }
+
+  // Catch rulebook 3.7 early (leader must be one of the team members)
+  if (
+    normalizedLeader &&
+    emailPattern.test(normalizedLeader) &&
+    state.members.every((m) => m.email.trim().length > 0) &&
+    !state.members.some((m) => m.email.trim().toLowerCase() === normalizedLeader)
+  ) {
+    errors.form = `Team leader email (${normalizedLeader}) must match one of the team members' emails below.`;
   }
 
   if (!state.paymentUtr.trim()) {
@@ -266,9 +283,11 @@ export function RegisterForm() {
     message?: string;
   }>({ state: "idle" });
   const [serverFieldErrors, setServerFieldErrors] = useState<FieldErrors>({});
+  const [serverBanner, setServerBanner] = useState<string | null>(null);
   const [copiedUpi, setCopiedUpi] = useState(false);
   const nextMemberId = useRef(3);
   const formRef = useRef<HTMLFormElement>(null);
+  const errorSummaryRef = useRef<HTMLDivElement>(null);
   const successHeadingRef = useRef<HTMLHeadingElement>(null);
 
   const feeIist = general.feeIist || 299;
@@ -287,27 +306,35 @@ export function RegisterForm() {
   }, [submitted]);
 
   useEffect(() => {
-    if (step > 0) {
-      const behavior: ScrollBehavior = window.matchMedia(
-        "(prefers-reduced-motion: reduce)",
-      ).matches
-        ? "auto"
-        : "smooth";
+    const behavior: ScrollBehavior = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches
+      ? "auto"
+      : "smooth";
+    if (step > 0 || serverBanner) {
       formRef.current?.scrollIntoView({ block: "start", behavior });
     }
-  }, [step]);
+  }, [step, serverBanner]);
 
   const allErrors = validate(form);
-  const serverErrorCount = Object.keys(serverFieldErrors).length;
-  const allErrorCount = Object.keys(allErrors).length + serverErrorCount;
   const errors: FieldErrors = attemptedSteps[step]
     ? {
         ...errorsForStep(allErrors, step),
         ...errorsForStep(serverFieldErrors, step),
       }
     : errorsForStep(serverFieldErrors, step);
-  const errorCount = Object.keys(errors).length;
+  const errorEntries = Object.entries(errors);
+  const errorCount = errorEntries.length;
   const lastStep = steps.length - 1;
+
+  // Combined error list across all steps (for clear error visibility on mobile)
+  const allCombinedErrors: Array<{ key: string; message: string; stepIndex: number }> = [
+    ...Object.entries({ ...allErrors, ...serverFieldErrors }).map(([key, message]) => ({
+      key,
+      message,
+      stepIndex: stepIndexForKey(key),
+    })),
+  ];
 
   const hasAdvancedProgramme = form.members.some((member) =>
     advancedProgrammes.has(member.programme),
@@ -317,7 +344,26 @@ export function RegisterForm() {
   );
   const showAdvancedHint = form.track === "Beginner" && hasAdvancedProgramme;
 
+  function clearServerError(...keys: string[]) {
+    setServerBanner(null);
+    setServerFieldErrors((current) => {
+      if (Object.keys(current).length === 0) return current;
+      const next = { ...current };
+      let changed = false;
+      for (const k of keys) {
+        if (k in next) {
+          delete next[k];
+          changed = true;
+        }
+      }
+      return changed ? next : current;
+    });
+  }
+
   function updateMember(id: string, patch: Partial<MemberForm>) {
+    const keysToClear = Object.keys(patch).map((k) => `members.${id}.${k}`);
+    clearServerError("form", "leaderEmail", ...keysToClear);
+
     setForm((current) => {
       const nextMembers = current.members.map((member) =>
         member.id === id ? { ...member, ...patch } : member,
@@ -340,6 +386,7 @@ export function RegisterForm() {
     if (form.members.length >= 4) return;
     const id = `member-${nextMemberId.current}`;
     nextMemberId.current += 1;
+    clearServerError("form");
     setForm((current) => ({
       ...current,
       members: [...current.members, createMember(id)],
@@ -348,6 +395,7 @@ export function RegisterForm() {
 
   function removeMember(id: string) {
     if (form.members.length <= 2) return;
+    clearServerError("form");
     setForm((current) => ({
       ...current,
       members: current.members.filter((member) => member.id !== id),
@@ -358,6 +406,9 @@ export function RegisterForm() {
     const currentErrors = errorsForStep(allErrors, step);
     if (Object.keys(currentErrors).length > 0) {
       setAttemptedSteps((current) => ({ ...current, [step]: true }));
+      window.setTimeout(() => {
+        errorSummaryRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+      }, 40);
       return;
     }
     setStep((current) => Math.min(lastStep, current + 1));
@@ -460,6 +511,7 @@ export function RegisterForm() {
 
     setSubmitting(true);
     setServerFieldErrors({});
+    setServerBanner(null);
 
     try {
       const result = await registerTeam(payload);
@@ -493,26 +545,24 @@ export function RegisterForm() {
         return;
       }
 
-      if (result.fieldErrors) {
+      setServerBanner(result.message);
+
+      if (result.fieldErrors && Object.keys(result.fieldErrors).length > 0) {
         const mapped = mapServerFieldErrors(result.fieldErrors);
         setServerFieldErrors(mapped);
         setAttemptedSteps({ 0: true, 1: true, 2: true, 3: true });
         const firstInvalidStep = stepFieldMatchers.findIndex((matcher) =>
           Object.keys(mapped).some((key) => matcher(key)),
         );
-        setStep(firstInvalidStep === -1 ? 0 : firstInvalidStep);
+        if (firstInvalidStep !== -1) {
+          setStep(firstInvalidStep);
+        }
       }
 
       toast({
-        title: "Registration not sent",
+        title: "Registration could not be submitted",
         description: result.message,
         tone: "warning",
-        action: {
-          label: "Retry",
-          onAction: () => {
-            void submitRegistration();
-          },
-        },
       });
     } finally {
       setSubmitting(false);
@@ -531,11 +581,16 @@ export function RegisterForm() {
 
     setAttemptedSteps({ 0: true, 1: true, 2: true, 3: true });
 
-    if (allErrorCount > 0) {
+    // Only block on live client-side validation errors; never trap user on stale server errors
+    const clientErrorKeys = Object.keys(allErrors);
+    if (clientErrorKeys.length > 0) {
       const firstInvalidStep = stepFieldMatchers.findIndex((matcher) =>
-        Object.keys(allErrors).some((key) => matcher(key)),
+        clientErrorKeys.some((key) => matcher(key)),
       );
       setStep(firstInvalidStep === -1 ? 0 : firstInvalidStep);
+      window.setTimeout(() => {
+        errorSummaryRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+      }, 60);
       return;
     }
 
@@ -707,6 +762,8 @@ export function RegisterForm() {
       <p className="sr-only" role="status" aria-live="polite">
         Step {step + 1} of {steps.length}: {steps[step].label}
       </p>
+
+      {/* Progress & clickable step switcher */}
       <div
         className="registration-progress rounded-xl border border-border bg-surface/80 p-4 shadow-[var(--elev-1)] sm:p-5"
         role="group"
@@ -720,39 +777,53 @@ export function RegisterForm() {
             {steps[step].label}
           </Badge>
         </div>
-        <ol className="mt-4 grid gap-2 sm:grid-cols-4">
+        <ol className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
           {steps.map((entry, index) => {
             const done = index < step;
             const current = index === step;
+            const stepHasErr =
+              (attemptedSteps[index] &&
+                Object.keys(errorsForStep(allErrors, index)).length > 0) ||
+              Object.keys(errorsForStep(serverFieldErrors, index)).length > 0;
             return (
               <li
                 key={entry.id}
                 className="min-w-0"
                 aria-current={current ? "step" : undefined}
               >
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    "block h-1.5 rounded-full shadow-[inset_0_1px_1px_rgba(0,0,0,0.25)] transition-colors",
-                    done
-                      ? "bg-primary/70"
-                      : current
-                        ? "bg-primary"
-                        : "bg-border",
-                  )}
-                />
-                <span
-                  className={cn(
-                    "mt-2 block font-mono text-[0.625rem] uppercase tracking-[0.12em]",
-                    current
-                      ? "text-foreground"
-                      : done
-                        ? "text-primary"
-                        : "text-muted",
-                  )}
+                <button
+                  type="button"
+                  onClick={() => setStep(index)}
+                  className="w-full text-left focus:outline-none"
                 >
-                  {entry.label}
-                </span>
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      "block h-1.5 rounded-full shadow-[inset_0_1px_1px_rgba(0,0,0,0.25)] transition-colors",
+                      stepHasErr
+                        ? "bg-danger"
+                        : done
+                          ? "bg-primary/70"
+                          : current
+                            ? "bg-primary"
+                            : "bg-border",
+                    )}
+                  />
+                  <span
+                    className={cn(
+                      "mt-2 block font-mono text-[0.625rem] uppercase tracking-[0.12em]",
+                      stepHasErr
+                        ? "text-danger"
+                        : current
+                          ? "text-foreground"
+                          : done
+                            ? "text-primary"
+                            : "text-muted",
+                    )}
+                  >
+                    {index + 1}. {entry.label}
+                  </span>
+                </button>
               </li>
             );
           })}
@@ -761,6 +832,42 @@ export function RegisterForm() {
           {steps[step].description}
         </p>
       </div>
+
+      {/* Persistent top server error banner so mobile users always see exact cause */}
+      {serverBanner ? (
+        <div
+          role="alert"
+          className="rounded-xl border border-danger bg-danger-soft p-4 text-sm text-danger"
+        >
+          <p className="font-semibold">Registration could not be completed</p>
+          <p className="mt-1 text-xs leading-relaxed text-foreground">
+            {serverBanner}
+          </p>
+          {Object.keys(serverFieldErrors).length > 0 ? (
+            <ul className="mt-2 space-y-1 text-xs">
+              {Object.entries(serverFieldErrors).map(([key, msg]) => {
+                const sIdx = stepIndexForKey(key);
+                return (
+                  <li key={key} className="flex flex-wrap items-center gap-2">
+                    <span>
+                      • <strong>Step {sIdx + 1} ({steps[sIdx].label}):</strong> {msg}
+                    </span>
+                    {sIdx !== step ? (
+                      <button
+                        type="button"
+                        onClick={() => setStep(sIdx)}
+                        className="underline underline-offset-2 text-primary"
+                      >
+                        Go to Step {sIdx + 1}
+                      </button>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
 
       {/* Step 0: Team details */}
       <section
@@ -789,12 +896,13 @@ export function RegisterForm() {
               type="text"
               autoComplete="organization"
               value={form.teamName}
-              onChange={(event) =>
+              onChange={(event) => {
+                clearServerError("teamName");
                 setForm((current) => ({
                   ...current,
                   teamName: event.target.value,
-                }))
-              }
+                }));
+              }}
               aria-invalid={Boolean(errors.teamName)}
               className={fieldClass(Boolean(errors.teamName))}
               placeholder="e.g. Orbital Originals"
@@ -817,12 +925,13 @@ export function RegisterForm() {
               id="track"
               name="track"
               value={form.track}
-              onChange={(event) =>
+              onChange={(event) => {
+                clearServerError("track");
                 setForm((current) => ({
                   ...current,
                   track: event.target.value,
-                }))
-              }
+                }));
+              }}
               aria-invalid={Boolean(errors.track)}
               className={fieldClass(Boolean(errors.track))}
             >
@@ -848,7 +957,7 @@ export function RegisterForm() {
               htmlFor="leaderEmail"
               className="block text-sm font-medium text-foreground"
             >
-              Team leader email
+              Team leader email (must match Member 1–4 email)
             </label>
             <input
               id="leaderEmail"
@@ -856,12 +965,13 @@ export function RegisterForm() {
               type="email"
               autoComplete="email"
               value={form.leaderEmail}
-              onChange={(event) =>
+              onChange={(event) => {
+                clearServerError("leaderEmail", "form");
                 setForm((current) => ({
                   ...current,
                   leaderEmail: event.target.value,
-                }))
-              }
+                }));
+              }}
               aria-invalid={Boolean(errors.leaderEmail)}
               className={fieldClass(Boolean(errors.leaderEmail))}
               placeholder="leader@institution.ac.in"
@@ -905,7 +1015,7 @@ export function RegisterForm() {
               Members
             </h3>
             <p className="mt-1 text-sm leading-relaxed text-muted">
-              Teams need 2 to 4 members. At least two are required.
+              Teams need 2 to 4 members. Use institutional emails (not Gmail/Yahoo) and include the team leader as one of the members.
             </p>
           </div>
           <Button
@@ -1079,6 +1189,11 @@ export function RegisterForm() {
                           : "border-border",
                       )}
                     />
+                    {member.collegeId ? (
+                      <p className="mt-1 text-xs text-success">
+                        Selected: {member.collegeId.name}
+                      </p>
+                    ) : null}
                     {errors[`${prefix}.collegeId`] ? (
                       <p className="mt-1 text-xs text-danger">
                         {errors[`${prefix}.collegeId`]}
@@ -1107,9 +1222,9 @@ export function RegisterForm() {
               Registration Fee Payment (UPI QR)
             </h3>
             <p className="mt-1 text-sm text-muted">
-              Select your category, scan the official BHIM UPI QR code to pay,
-              and enter your Transaction ID / UTR below. Your registration
-              confirmation email is sent once the OC confirms your payment.
+              Select your category, pay via UPI QR or UPI ID, and enter your
+              Transaction ID / UTR below. Your confirmation email is sent once
+              the OC verifies your payment.
             </p>
           </div>
           <Badge tone="primary">Payable: ₹{payableAmount}</Badge>
@@ -1118,12 +1233,13 @@ export function RegisterForm() {
         <div className="mt-5 grid gap-3 sm:grid-cols-2">
           <button
             type="button"
-            onClick={() =>
+            onClick={() => {
+              clearServerError("participantCategory");
               setForm((current) => ({
                 ...current,
                 participantCategory: "iist",
-              }))
-            }
+              }));
+            }}
             className={cn(
               "rounded-xl border p-4 text-left transition-colors",
               form.participantCategory === "iist"
@@ -1147,12 +1263,13 @@ export function RegisterForm() {
 
           <button
             type="button"
-            onClick={() =>
+            onClick={() => {
+              clearServerError("participantCategory");
               setForm((current) => ({
                 ...current,
                 participantCategory: "outsider",
-              }))
-            }
+              }));
+            }}
             className={cn(
               "rounded-xl border p-4 text-left transition-colors",
               form.participantCategory === "outsider"
@@ -1242,12 +1359,13 @@ export function RegisterForm() {
                 name="paymentUtr"
                 type="text"
                 value={form.paymentUtr}
-                onChange={(event) =>
+                onChange={(event) => {
+                  clearServerError("paymentUtr");
                   setForm((current) => ({
                     ...current,
                     paymentUtr: event.target.value,
-                  }))
-                }
+                  }));
+                }}
                 aria-invalid={Boolean(errors.paymentUtr)}
                 className={fieldClass(Boolean(errors.paymentUtr))}
                 placeholder="e.g. 432512345678 (12-digit UTR from your UPI app)"
@@ -1258,8 +1376,7 @@ export function RegisterForm() {
                 </p>
               ) : (
                 <p className="mt-1 text-xs text-muted">
-                  The Organising Committee matches this UTR against the bank
-                  statement before confirming your registration and sending the
+                  No spaces. The OC matches this UTR before sending your
                   confirmation email.
                 </p>
               )}
@@ -1277,17 +1394,23 @@ export function RegisterForm() {
                 name="paymentProof"
                 type="file"
                 accept="image/*,application/pdf"
-                onChange={(event) =>
+                onChange={(event) => {
+                  clearServerError("paymentProof");
                   setForm((current) => ({
                     ...current,
                     paymentProof: event.target.files?.[0] ?? null,
-                  }))
-                }
+                  }));
+                }}
                 className={cn(
                   "mt-2 block w-full cursor-pointer rounded-md border bg-background text-sm text-muted file:mr-3 file:cursor-pointer file:border-0 file:bg-primary file:px-3 file:py-2 file:text-sm file:font-medium file:text-primary-foreground hover:file:bg-primary-hover",
                   errors.paymentProof ? "border-danger" : "border-border",
                 )}
               />
+              {form.paymentProof ? (
+                <p className="mt-1 text-xs text-success">
+                  Selected: {form.paymentProof.name}
+                </p>
+              ) : null}
               {errors.paymentProof ? (
                 <p className="mt-1 text-xs text-danger">{errors.paymentProof}</p>
               ) : (
@@ -1346,12 +1469,13 @@ export function RegisterForm() {
               <input
                 type="checkbox"
                 checked={form.rulebookAccepted}
-                onChange={(event) =>
+                onChange={(event) => {
+                  clearServerError("rulebookAccepted");
                   setForm((current) => ({
                     ...current,
                     rulebookAccepted: event.target.checked,
-                  }))
-                }
+                  }));
+                }}
                 className="mt-0.5 size-4 shrink-0 accent-primary"
               />
               <span>
@@ -1377,12 +1501,13 @@ export function RegisterForm() {
               <input
                 type="checkbox"
                 checked={form.declarationAccepted}
-                onChange={(event) =>
+                onChange={(event) => {
+                  clearServerError("declarationAccepted");
                   setForm((current) => ({
                     ...current,
                     declarationAccepted: event.target.checked,
-                  }))
-                }
+                  }));
+                }}
                 className="mt-0.5 size-4 shrink-0 accent-primary"
               />
               <span>
@@ -1408,12 +1533,13 @@ export function RegisterForm() {
               <input
                 type="checkbox"
                 checked={form.seniorityConfirmed}
-                onChange={(event) =>
+                onChange={(event) => {
+                  clearServerError("seniorityConfirmed");
                   setForm((current) => ({
                     ...current,
                     seniorityConfirmed: event.target.checked,
-                  }))
-                }
+                  }));
+                }}
                 className="mt-0.5 size-4 shrink-0 accent-primary"
               />
               <span>
@@ -1432,18 +1558,51 @@ export function RegisterForm() {
       </section>
 
       {errors.form ? (
-        <p className="text-sm leading-relaxed text-danger">{errors.form}</p>
+        <p className="text-sm font-medium leading-relaxed text-danger">
+          {errors.form}
+        </p>
       ) : null}
 
-      {attemptedSteps[step] && errorCount > 0 ? (
+      {/* Detailed, itemized error summary so users on phone always see EXACTLY what to fix */}
+      {(attemptedSteps[step] && errorCount > 0) ||
+      (step === lastStep && attemptedSteps[lastStep] && allCombinedErrors.length > 0) ? (
         <div
+          ref={errorSummaryRef}
           role="alert"
           className="rounded-lg border border-danger bg-danger-soft p-4 text-sm leading-relaxed text-danger"
         >
-          Please fix the highlighted fields before continuing.{" "}
-          {errorCount === 1
-            ? "One field needs attention."
-            : `${errorCount} fields need attention.`}
+          <p className="font-semibold">
+            Please fix {errorCount > 0 ? errorCount : allCombinedErrors.length}{" "}
+            {(errorCount > 0 ? errorCount : allCombinedErrors.length) === 1
+              ? "issue"
+              : "issues"}{" "}
+            before continuing:
+          </p>
+          <ul className="mt-2 space-y-1 text-xs">
+            {(errorCount > 0
+              ? errorEntries.map(([key, message]) => ({
+                  key,
+                  message,
+                  stepIndex: step,
+                }))
+              : allCombinedErrors
+            ).map((item) => (
+              <li key={`${item.key}-${item.message}`} className="flex flex-wrap items-center gap-2">
+                <span>
+                  • <strong>{steps[item.stepIndex].label}:</strong> {item.message}
+                </span>
+                {item.stepIndex !== step ? (
+                  <button
+                    type="button"
+                    onClick={() => setStep(item.stepIndex)}
+                    className="font-semibold text-primary underline underline-offset-2"
+                  >
+                    Fix in Step {item.stepIndex + 1}
+                  </button>
+                ) : null}
+              </li>
+            ))}
+          </ul>
         </div>
       ) : null}
 

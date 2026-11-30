@@ -26,6 +26,7 @@ import { cn } from "../ui/cn";
 
 export type NavPreviewId =
   | "/about"
+  | "/about-iist"
   | "/tracks"
   | "/timeline"
   | "/scoring"
@@ -588,6 +589,10 @@ const moreTileCopy: Record<string, { index: string; description: string }> = {
     index: "01",
     description: "Mission, guarantees and the team path",
   },
+  "/about-iist": {
+    index: "02",
+    description: "India's space incubator under ISRO / Dept. of Space",
+  },
   "/submission": {
     index: "02",
     description: "T+40 to T+48 and the final pack",
@@ -692,10 +697,14 @@ function MorePanel({ onNavigate }: { onNavigate?: () => void }) {
           </Link>
         </div>
         <div className="nav-preview-body">
-          {selected === "/portal" ? (
+          {selected === "/portal" || selected === "/about-iist" ? (
             <div className="flex h-full flex-col justify-center gap-2 p-2">
-              <p className="nav-preview-kicker">Participant Portal</p>
-              <p className="text-sm font-semibold text-foreground">Team Portal</p>
+              <p className="nav-preview-kicker">
+                {selected === "/about-iist" ? "About the Institution" : "Participant Portal"}
+              </p>
+              <p className="text-sm font-semibold text-foreground">
+                {selected === "/about-iist" ? "Indian Institute of Space Science and Technology (IIST)" : "Team Portal"}
+              </p>
               <p className="text-xs leading-relaxed text-muted">
                 {moreTileCopy[selected]?.description}
               </p>

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { siteConfig } from "@/app/content/site-config";
 import { useSiteContent } from "../content/SiteContentProvider";
 import { ExtrudedTitle } from "../fx/ExtrudedTitle";
@@ -28,9 +29,85 @@ export function Hero() {
         className="bg-mission-grid pointer-events-none absolute inset-0 opacity-25"
         aria-hidden="true"
       />
-      <div className="relative mx-auto flex w-full max-w-7xl flex-col px-4 pb-12 pt-10 sm:px-6 sm:pb-16 sm:pt-14 lg:min-h-[calc(100svh-4.5rem)] lg:justify-center lg:px-8 lg:pb-14 lg:pt-14">
+      <div className="relative mx-auto flex w-full max-w-7xl flex-col px-4 pb-12 pt-8 sm:px-6 sm:pb-16 sm:pt-12 lg:min-h-[calc(100svh-4.5rem)] lg:justify-center lg:px-8 lg:pb-14 lg:pt-12">
+        {/* Prominent Partner & Organiser Crest Bar */}
+        <div
+          className="mb-8 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border/80 bg-surface/80 px-4 py-3.5 shadow-[0_8px_32px_rgba(0,0,0,0.35)] backdrop-blur sm:px-6"
+          aria-label="Organised by IIST, Part of Dhanak 2K27, Powered by Kepler Aerospace"
+        >
+          <Link
+            href="/about-iist"
+            className="group flex items-center gap-3 transition-opacity hover:opacity-95"
+          >
+            <span className="inline-flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-primary/50 bg-white p-0.5 shadow-[0_0_20px_rgba(56,189,248,0.28)] transition-transform group-hover:scale-105 sm:size-14">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/logos/iist-logo.jpg"
+                alt="IIST — Indian Institute of Space Science and Technology"
+                className="size-full rounded-full object-contain"
+              />
+            </span>
+            <span className="leading-tight">
+              <span className="block font-mono text-[0.58rem] uppercase tracking-[0.18em] text-primary">
+                Organised by
+              </span>
+              <span className="block text-sm font-bold tracking-tight text-foreground sm:text-base">
+                IIST Thiruvananthapuram
+              </span>
+            </span>
+          </Link>
+
+          <span className="hidden h-9 w-px bg-border/80 md:block" aria-hidden="true" />
+
+          <Link
+            href="/about"
+            className="group flex items-center gap-3 transition-opacity hover:opacity-95"
+          >
+            <span className="inline-flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-accent/55 bg-white p-0.5 shadow-[0_0_20px_rgba(249,115,22,0.30)] transition-transform group-hover:scale-105 sm:size-14">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/logos/kosmodrome-logo.jpg"
+                alt="Dhanak 2K27 — Kosmodrome"
+                className="size-full rounded-full object-contain"
+              />
+            </span>
+            <span className="leading-tight">
+              <span className="block font-mono text-[0.58rem] uppercase tracking-[0.18em] text-accent">
+                Part of
+              </span>
+              <span className="block text-sm font-bold tracking-tight text-foreground sm:text-base">
+                Dhanak 2K27
+              </span>
+            </span>
+          </Link>
+
+          <span className="hidden h-9 w-px bg-border/80 md:block" aria-hidden="true" />
+
+          <Link
+            href="/sponsors"
+            className="group flex items-center gap-3 transition-opacity hover:opacity-95"
+          >
+            <span className="inline-flex h-12 shrink-0 items-center justify-center rounded-xl border border-border/80 bg-white px-3 py-1.5 shadow-[0_0_20px_rgba(255,255,255,0.12)] transition-transform group-hover:scale-105 sm:h-14 sm:px-4">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/logos/kepler-aerospace.png"
+                alt="Kepler Aerospace — Official Space Partner"
+                className="h-8 w-auto object-contain sm:h-10"
+              />
+            </span>
+            <span className="leading-tight">
+              <span className="block font-mono text-[0.58rem] uppercase tracking-[0.18em] text-primary">
+                Official Space Partner
+              </span>
+              <span className="block text-sm font-bold tracking-tight text-foreground sm:text-base">
+                Kepler Aerospace
+              </span>
+            </span>
+          </Link>
+        </div>
+
         <div className="grid items-center gap-10 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:gap-10">
-          <div className="max-w-2xl pt-8 sm:pt-10">
+          <div className="max-w-2xl pt-2 sm:pt-4">
             <div className="flex flex-wrap items-center gap-2">
               <PowerOn delay={40}>
                 <Badge tone="primary">{general.subtitle}</Badge>
@@ -84,6 +161,11 @@ export function Hero() {
                 >
                   {siteConfig.registerCta.label}
                   <ArrowRightIcon className="size-4" />
+                </Button3D>
+              </Magnetic>
+              <Magnetic>
+                <Button3D href="/about-iist" size="lg" variant="secondary">
+                  About IIST
                 </Button3D>
               </Magnetic>
               <Magnetic>

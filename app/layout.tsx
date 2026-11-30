@@ -11,6 +11,7 @@ import { Navbar } from "@/app/components/layout/Navbar";
 import { ScrollHUD } from "@/app/components/layout/ScrollHUD";
 import { BackToTop } from "@/app/components/layout/BackToTop";
 import { MobileActionBar } from "@/app/components/layout/MobileActionBar";
+import { MissionChatbot } from "@/app/components/chat/MissionChatbot";
 import { RouteAnnouncer } from "@/app/components/layout/RouteAnnouncer";
 import { ClientChrome } from "@/app/components/effects/ClientChrome";
 import { SpaceCanvas } from "@/app/components/space/SpaceCanvas";
@@ -121,6 +122,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
                 <Footer />
                 <BackToTop />
                 <MobileActionBar />
+                <MissionChatbot />
               </CommandPaletteProvider>
             </EffectsProvider>
           </ToastProvider>

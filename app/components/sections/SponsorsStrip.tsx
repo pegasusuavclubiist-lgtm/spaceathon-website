@@ -46,7 +46,7 @@ export function SponsorsStrip() {
                   <img
                     src={sponsor.logoUrl}
                     alt={sponsor.name}
-                    className="h-9 w-auto max-w-full object-contain"
+                    className="h-12 w-auto max-w-full object-contain sm:h-14"
                   />
                 </span>
                 <span className="font-mono text-[0.625rem] uppercase tracking-[0.18em] text-muted">
