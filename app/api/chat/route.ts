@@ -3,6 +3,8 @@ import { clientIpHash, errorResponse, okResponse, readJson, serverError } from "
 import { rateLimit } from "@/lib/rate-limit";
 import { getLiveSiteContent } from "@/lib/site-content";
 
+export const dynamic = "force-dynamic";
+
 interface ChatMessage {
   role: "user" | "assistant";
   content: string;
@@ -23,12 +25,29 @@ const STOP_WORDS = new Set([
   "ko", "se", "aur", "bhi", "ho", "hota", "kar", "sakte", "hain", "myra", "kosmodrome", "2027",
 ]);
 
+function stem(word: string): string {
+  if (word.length <= 4) return word;
+  return word
+    .replace(/(ations|ation|ments|ment|ings|ing|ies|ied|ers|est|ness|ity)$/i, "")
+    .replace(/(es|ed|s)$/i, "");
+}
+
 function tokenize(text: string): string[] {
   return text
     .toLowerCase()
     .replace(/₹/g, "rs ")
     .split(/[^a-z0-9_+]+/)
     .filter((t) => t.length >= 2 && !STOP_WORDS.has(t));
+}
+
+function uniqueStems(tokens: string[]): string[] {
+  const out = new Set<string>();
+  for (const t of tokens) {
+    out.add(t);
+    const s = stem(t);
+    if (s.length >= 3) out.add(s);
+  }
+  return Array.from(out);
 }
 
 function buildKnowledgeContext(c: SiteContentBundle): string {
@@ -67,17 +86,23 @@ function buildKnowledgeContext(c: SiteContentBundle): string {
   const submissionCompare = c.submission.comparison
     .map((row) => `${row.item}: Beginner=${row.beginner} | Advanced=${row.advanced}`)
     .join("\n");
- const fairPlayText = c.fairPlayCards
+  const fairPlayText = c.fairPlayCards
     .map((card) => `${card.title}: ${card.points.join(" ")}`)
     .join(" ");
   const regStepsText = c.registrationSteps
-    .map((s, i) => `${i + 1}. ${s.title}: ${s.description}` )
+    .map((s, i) => `${i + 1}. ${s.title}: ${s.description}`)
     .join(" ");
   const trainedQas = (c.myraTraining?.qaPairs ?? [])
     .map((qa) => `Q: ${qa.question}\nA: ${qa.answer}`)
     .join("\n\n");
 
   return [
+    c.myraTraining?.customNotes
+      ? `CUSTOM TRAINING NOTES (HIGHEST PRIORITY — ALWAYS FOLLOW FIRST):\n${c.myraTraining.customNotes}`
+      : "",
+    trainedQas
+      ? `CURATED TRAINING Q&As (HIGHEST PRIORITY — ALWAYS PREFER THESE ANSWERS):\n${trainedQas}`
+      : "",
     `EVENT: ${g.name} — ${g.tagline} (${g.subtitle})`,
     `ORGANISER: ${g.organiser} (Valiamala, Thiruvananthapuram, Kerala; established 2007 under ISRO / Dept. of Space; part of Dhanak 2K27).`,
     `DATES: ${g.eventDatesLabel}. Kickoff (T0): ${g.eventStartISO ?? "16 January 2027, 10:00 IST"}. Duration: 48 hours, fully online.`,
@@ -91,8 +116,6 @@ function buildKnowledgeContext(c: SiteContentBundle): string {
     `FAIR PLAY: ${fairPlayText}`,
     `PRIZES:\n${prizesText}\nCertificates: ${certsText}\nPrize rules: ${c.prizeRules.join(" ")}`,
     `RULES:\n${rulesText}`,
-    c.myraTraining?.customNotes ? `CUSTOM TRAINING NOTES (HIGHEST PRIORITY):\n${c.myraTraining.customNotes}` : "",
-    trainedQas ? `CURATED TRAINING Q&As (HIGHEST PRIORITY):\n${trainedQas}` : "",
     `FAQS:\n${faqs}`,
     `PAGES: /register, /tracks, /timeline, /scoring, /rules, /submission, /fair-play, /prizes, /sponsors, /about, /about-iist, /faq, /portal, /contact`,
   ]
@@ -101,31 +124,71 @@ function buildKnowledgeContext(c: SiteContentBundle): string {
 }
 
 function scoreQaItem(rawQuery: string, queryTokens: string[], qa: MyraQaItem): number {
-  const qLower = rawQuery.toLowerCase();
+  const qLower = rawQuery.toLowerCase().trim();
   const qaQuestionLower = qa.question.toLowerCase();
   const qaAnswerLower = qa.answer.toLowerCase();
+  const qStems = uniqueStems(tokenize(qaQuestionLower));
+  const aStems = uniqueStems(tokenize(qaAnswerLower));
   let score = 0;
 
-  // Exact or substring phrase hits on curated keywords (highest signal)
+  if (qLower.length >= 6 && (qaQuestionLower.includes(qLower) || qLower.includes(qaQuestionLower))) {
+    score += 8;
+  }
+
   for (const kw of qa.keywords ?? []) {
     const k = kw.trim().toLowerCase();
     if (!k) continue;
+    const kStem = stem(k);
     if (k.includes(" ")) {
-      if (qLower.includes(k)) score += 5;
+      if (qLower.includes(k)) score += 6;
     } else if (new RegExp(`\\b${k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "i").test(qLower)) {
-      score += 3.5;
-    } else if (qLower.includes(k) && k.length >= 4) {
-      score += 2;
+      score += 4.5;
+    } else if (kStem.length >= 3 && qLower.includes(kStem)) {
+      score += 3;
     }
   }
 
-  // Token overlap with question and answer
+  let questionHits = 0;
   for (const tok of queryTokens) {
-    if (qaQuestionLower.includes(tok)) score += 2;
-    else if (qaAnswerLower.includes(tok)) score += 0.6;
+    const tStem = stem(tok);
+    if (qaQuestionLower.includes(tok) || (tStem.length >= 3 && qStems.includes(tStem))) {
+      score += 3.0;
+      questionHits += 1;
+    } else if (qaAnswerLower.includes(tok) || (tStem.length >= 3 && aStems.includes(tStem))) {
+      score += 0.9;
+    }
+  }
+
+  if (queryTokens.length > 0 && questionHits / queryTokens.length >= 0.6) {
+    score += 3.5;
   }
 
   return score;
+}
+
+function scoreCustomNotes(queryTokens: string[], customNotes: string): { text: string; score: number } | null {
+  if (!customNotes.trim() || queryTokens.length === 0) return null;
+  const chunks = customNotes
+    .split(/\n{2,}|(?=\n[-•*]\s)/)
+    .map((chunk) => chunk.replace(/^[-•*]\s*/, "").trim())
+    .filter((chunk) => chunk.length >= 12);
+
+  let best: { text: string; score: number } | null = null;
+  for (const chunk of chunks) {
+    const cLower = chunk.toLowerCase();
+    const cStems = uniqueStems(tokenize(cLower));
+    let score = 0;
+    for (const tok of queryTokens) {
+      const tStem = stem(tok);
+      if (cLower.includes(tok) || (tStem.length >= 3 && cStems.includes(tStem))) {
+        score += 2.5;
+      }
+    }
+    if (score > 0 && (!best || score > best.score)) {
+      best = { text: chunk, score };
+    }
+  }
+  return best;
 }
 
 function localGroundedReply(query: string, c: SiteContentBundle): GroundedMatch {
@@ -133,7 +196,6 @@ function localGroundedReply(query: string, c: SiteContentBundle): GroundedMatch 
   const g = c.general;
   const tokens = tokenize(q);
 
-  // Greeting shortcut
   if (/^(hi|hello|hey|namaste|yo|good\s+(morning|afternoon|evening)|hola)\b[!.? ]*$/.test(q)) {
     return {
       reply: `Hey! I'm Myra, your ${g.name} AI Assistant. Ask me anything about event dates (${g.eventDatesLabel}), registration fees (₹${g.feeIist} IISTians / ₹${g.feeOutsider} outsiders), tracks, checkpoints, AI rules, prizes, or how to contact the OC!`,
@@ -145,7 +207,6 @@ function localGroundedReply(query: string, c: SiteContentBundle): GroundedMatch 
     };
   }
 
-  // 1. Score against Admin-editable Myra Training Q&A pairs first
   const qaPairs = c.myraTraining?.qaPairs ?? [];
   let bestQa: { item: MyraQaItem; score: number } | null = null;
   for (const item of qaPairs) {
@@ -155,16 +216,19 @@ function localGroundedReply(query: string, c: SiteContentBundle): GroundedMatch 
     }
   }
 
-  // 2. Score against all FAQ items
+  const bestNote = scoreCustomNotes(tokens, c.myraTraining?.customNotes ?? "");
+
   let bestFaq: { question: string; answer: string; score: number } | null = null;
   for (const grp of c.faqGroups) {
     for (const item of grp.items) {
       const qHay = item.question.toLowerCase();
       const aHay = item.answer.toLowerCase();
+      const qStems = uniqueStems(tokenize(qHay));
       let score = 0;
       for (const tok of tokens) {
-        if (qHay.includes(tok)) score += 2.2;
-        else if (aHay.includes(tok)) score += 0.7;
+        const tStem = stem(tok);
+        if (qHay.includes(tok) || (tStem.length >= 3 && qStems.includes(tStem))) score += 1.8;
+        else if (aHay.includes(tok)) score += 0.6;
       }
       if (score > 0 && (!bestFaq || score > bestFaq.score)) {
         bestFaq = { question: item.question, answer: item.answer, score };
@@ -172,8 +236,7 @@ function localGroundedReply(query: string, c: SiteContentBundle): GroundedMatch 
     }
   }
 
-  // Pick best between curated training QA and FAQ
-  if (bestQa && bestQa.score >= 3 && (!bestFaq || bestQa.score >= bestFaq.score)) {
+  if (bestQa && bestQa.score >= 2.0 && (!bestNote || bestQa.score >= bestNote.score)) {
     const links: Array<{ label: string; href: string }> = [];
     if (bestQa.item.linkHref && bestQa.item.linkLabel) {
       links.push({ label: bestQa.item.linkLabel, href: bestQa.item.linkHref });
@@ -185,7 +248,15 @@ function localGroundedReply(query: string, c: SiteContentBundle): GroundedMatch 
     };
   }
 
-  if (bestFaq && bestFaq.score >= 3.2) {
+  if (bestNote && bestNote.score >= 2.5) {
+    return {
+      reply: bestNote.text,
+      links: [{ label: "Contact OC", href: "/contact" }],
+      confidence: bestNote.score,
+    };
+  }
+
+  if (bestFaq && bestFaq.score >= 2.4) {
     return {
       reply: bestFaq.answer,
       links: [{ label: "View All FAQs", href: "/faq" }],
@@ -193,7 +264,6 @@ function localGroundedReply(query: string, c: SiteContentBundle): GroundedMatch 
     };
   }
 
-  // 3. Fallback when nothing matched strongly — direct to /contact (Admin Queries Desk)
   return {
     reply: `I don't have an exact answer for that in my current briefing yet, but I can help with ${g.name} (${g.eventDatesLabel}) fees (₹${g.feeIist} IISTians / ₹${g.feeOutsider} outsiders), tracks, checkpoints, AI rules, submissions, prizes, or IIST. For team-specific or custom queries, drop a message on /contact and our Organising Committee will reply to you directly!`,
     links: [
@@ -229,6 +299,7 @@ async function askGemini(
             {
               text:
                 `${persona}\n` +
+                "IMPORTANT: Always prioritize CUSTOM TRAINING NOTES and CURATED TRAINING Q&As over any other section if there is an overlap or update. " +
                 "Keep replies under 150 words, clear, and easy to scan (short bullet points where helpful). " +
                 "If a user asks in Hinglish or Hindi, you may respond warmly in simple English or light Hinglish while keeping official terms exact.\n\n" +
                 context,
