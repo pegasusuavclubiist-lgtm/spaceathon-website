@@ -67,11 +67,11 @@ function buildKnowledgeContext(c: SiteContentBundle): string {
   const submissionCompare = c.submission.comparison
     .map((row) => `${row.item}: Beginner=${row.beginner} | Advanced=${row.advanced}`)
     .join("\n");
-  const fairPlayText = c.fairPlayCards
-    .map((card) => `${card.title}: ${card.body}`)
+ const fairPlayText = c.fairPlayCards
+    .map((card) => `${card.title}: ${card.points.join(" ")}`)
     .join(" ");
   const regStepsText = c.registrationSteps
-    .map((s) => `${s.number}. ${s.title}: ${s.detail}`)
+    .map((s, i) => `${i + 1}. ${s.title}: ${s.description}` )
     .join(" ");
   const trainedQas = (c.myraTraining?.qaPairs ?? [])
     .map((qa) => `Q: ${qa.question}\nA: ${qa.answer}`)

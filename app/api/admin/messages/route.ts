@@ -48,7 +48,7 @@ export async function GET(request: Request): Promise<Response> {
         { count: true },
       );
       rows = res.rows;
-      total = res.total;
+      total = res.total ?? 0;
     } catch {
       const res = await selectRows<Record<string, unknown>>(
         "contact_messages",
@@ -59,7 +59,7 @@ export async function GET(request: Request): Promise<Response> {
         { count: true },
       );
       rows = res.rows;
-      total = res.total;
+      total = res.total ?? 0;
     }
 
     return okResponse({
