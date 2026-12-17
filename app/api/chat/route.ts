@@ -1,4 +1,4 @@
-import type { SiteContentBundle } from "@/app/content/site-content-types";
+import type { MyraQaItem, SiteContentBundle } from "@/app/content/site-content-types";
 import { clientIpHash, errorResponse, okResponse, readJson, serverError } from "@/lib/http";
 import { rateLimit } from "@/lib/rate-limit";
 import { getLiveSiteContent } from "@/lib/site-content";
@@ -6,6 +6,29 @@ import { getLiveSiteContent } from "@/lib/site-content";
 interface ChatMessage {
   role: "user" | "assistant";
   content: string;
+}
+
+interface GroundedMatch {
+  reply: string;
+  links: Array<{ label: string; href: string }>;
+  confidence: number;
+}
+
+const STOP_WORDS = new Set([
+  "the", "is", "are", "was", "were", "a", "an", "and", "or", "for", "to", "of", "in", "on", "at",
+  "by", "with", "about", "from", "can", "could", "would", "should", "will", "do", "does", "did",
+  "how", "what", "when", "where", "who", "why", "which", "i", "we", "my", "our", "you", "your",
+  "me", "us", "they", "them", "it", "this", "that", "these", "those", "be", "have", "has", "had",
+  "please", "tell", "know", "want", "need", "get", "give", "hai", "kya", "mein", "ka", "ki", "ke",
+  "ko", "se", "aur", "bhi", "ho", "hota", "kar", "sakte", "hain", "myra", "kosmodrome", "2027",
+]);
+
+function tokenize(text: string): string[] {
+  return text
+    .toLowerCase()
+    .replace(/₹/g, "rs ")
+    .split(/[^a-z0-9_+]+/)
+    .filter((t) => t.length >= 2 && !STOP_WORDS.has(t));
 }
 
 function buildKnowledgeContext(c: SiteContentBundle): string {
@@ -34,140 +57,151 @@ function buildKnowledgeContext(c: SiteContentBundle): string {
         `${pt.name}: ${pt.awards.map((a) => `${a.name} (${a.amount})`).join(", ")}`,
     )
     .join("\n");
+  const certsText = c.prizeCertificates
+    .map((cert) => `${cert.name}: ${cert.description}`)
+    .join(" | ");
+  const sponsorsText = c.sponsors
+    .filter((s) => s.name && s.name !== "To be announced")
+    .map((s) => `${s.name} (${s.tier}${s.websiteUrl ? `, ${s.websiteUrl}` : ""})`)
+    .join("; ");
+  const submissionCompare = c.submission.comparison
+    .map((row) => `${row.item}: Beginner=${row.beginner} | Advanced=${row.advanced}`)
+    .join("\n");
+  const fairPlayText = c.fairPlayCards
+    .map((card) => `${card.title}: ${card.body}`)
+    .join(" ");
+  const regStepsText = c.registrationSteps
+    .map((s) => `${s.number}. ${s.title}: ${s.detail}`)
+    .join(" ");
+  const trainedQas = (c.myraTraining?.qaPairs ?? [])
+    .map((qa) => `Q: ${qa.question}\nA: ${qa.answer}`)
+    .join("\n\n");
 
   return [
     `EVENT: ${g.name} — ${g.tagline} (${g.subtitle})`,
     `ORGANISER: ${g.organiser} (Valiamala, Thiruvananthapuram, Kerala; established 2007 under ISRO / Dept. of Space; part of Dhanak 2K27).`,
-    `DATES: ${g.eventDatesLabel}. Kickoff (T0): ${g.eventStartISO ?? "17 January 2027, 10:00 IST"}. Duration: 48 hours.`,
-    `REGISTRATION: ${g.registrationOpen ? "Currently OPEN at /register" : "Currently closed"}.`,
-    `FEES & PAYMENT: ₹${g.feeIist} per team for IISTians, ₹${g.feeOutsider} per team for outsiders. Paid via BHIM UPI QR code on /register (Payee: ${g.upiPayeeName}, UPI ID: ${g.upiId}). Teams enter their UPI Transaction ID / UTR and optionally upload a payment screenshot. Registration confirmation email is sent ONLY after the Organising Committee confirms the payment in the Admin Portal.`,
-    `OFFICIAL SPACE PARTNER: Kepler Aerospace (Bengaluru, founded July 2018 by Navneet Singh & Kiran V. Sharma; builds autonomous swarming ISR satellite constellations, GSaaS/MOaaS, and flight-proven satellite avionics including Gaganyaan and SBS-III subsystems; details at /sponsors).`,
+    `DATES: ${g.eventDatesLabel}. Kickoff (T0): ${g.eventStartISO ?? "16 January 2027, 10:00 IST"}. Duration: 48 hours, fully online.`,
+    `REGISTRATION: ${g.registrationOpen ? "Currently OPEN at /register" : "Currently closed"}. Steps: ${regStepsText}. Eligibility: ${c.registrationEligibility.join(" ")}`,
+    `FEES & PAYMENT: ₹${g.feeIist} per team for IISTians, ₹${g.feeOutsider} per team for outsiders. Paid via BHIM UPI QR code on /register (Payee: ${g.upiPayeeName}, UPI ID: ${g.upiId}). Teams enter their UPI Transaction ID / UTR and optionally upload a payment screenshot. Registration confirmation email is sent ONLY after the Organising Committee verifies the payment in the Admin Portal.`,
+    `SPONSORS & PARTNERS: ${sponsorsText || "Kepler Aerospace (Official Space Partner)"}. Details at /sponsors.`,
     `TRACKS:\n${tracksText}\nTrack rules: ${c.trackRules.join(" ")}`,
     `TIMELINE:\n${timelineText}`,
-    `SCORING: ${c.finalScore.top8} ${c.finalScore.rest} Benchmark formula: ${c.benchmark.formula}. Penalties: ${penaltiesText}.`,
-    `SUBMISSION: ${c.submission.window} ${c.submission.blindJudging} ${c.submission.missingItem} ${c.submission.grace}`,
-    `PRIZES:\n${prizesText}`,
+    `SCORING: ${c.finalScore.top8} ${c.finalScore.rest} Benchmark formula: ${c.benchmark.formula}. Judging process: ${c.judgingProcess.join(" ")} Tie-breakers: ${c.tieBreakers.join(" ")} Penalties: ${penaltiesText}. Disqualifications: ${c.disqualifications.join(" ")}`,
+    `SUBMISSION: ${c.submission.window} ${c.submission.blindJudging} ${c.submission.missingItem} ${c.submission.grace}\nDeliverables:\n${submissionCompare}`,
+    `FAIR PLAY: ${fairPlayText}`,
+    `PRIZES:\n${prizesText}\nCertificates: ${certsText}\nPrize rules: ${c.prizeRules.join(" ")}`,
     `RULES:\n${rulesText}`,
+    c.myraTraining?.customNotes ? `CUSTOM TRAINING NOTES (HIGHEST PRIORITY):\n${c.myraTraining.customNotes}` : "",
+    trainedQas ? `CURATED TRAINING Q&As (HIGHEST PRIORITY):\n${trainedQas}` : "",
     `FAQS:\n${faqs}`,
     `PAGES: /register, /tracks, /timeline, /scoring, /rules, /submission, /fair-play, /prizes, /sponsors, /about, /about-iist, /faq, /portal, /contact`,
-  ].join("\n\n");
+  ]
+    .filter(Boolean)
+    .join("\n\n");
 }
 
-function localGroundedReply(query: string, c: SiteContentBundle): { reply: string; links: Array<{ label: string; href: string }> } {
-  const q = query.toLowerCase();
+function scoreQaItem(rawQuery: string, queryTokens: string[], qa: MyraQaItem): number {
+  const qLower = rawQuery.toLowerCase();
+  const qaQuestionLower = qa.question.toLowerCase();
+  const qaAnswerLower = qa.answer.toLowerCase();
+  let score = 0;
+
+  // Exact or substring phrase hits on curated keywords (highest signal)
+  for (const kw of qa.keywords ?? []) {
+    const k = kw.trim().toLowerCase();
+    if (!k) continue;
+    if (k.includes(" ")) {
+      if (qLower.includes(k)) score += 5;
+    } else if (new RegExp(`\\b${k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "i").test(qLower)) {
+      score += 3.5;
+    } else if (qLower.includes(k) && k.length >= 4) {
+      score += 2;
+    }
+  }
+
+  // Token overlap with question and answer
+  for (const tok of queryTokens) {
+    if (qaQuestionLower.includes(tok)) score += 2;
+    else if (qaAnswerLower.includes(tok)) score += 0.6;
+  }
+
+  return score;
+}
+
+function localGroundedReply(query: string, c: SiteContentBundle): GroundedMatch {
+  const q = query.toLowerCase().trim();
   const g = c.general;
+  const tokens = tokenize(q);
 
-  if (/\b(fee|fees|cost|price|pay|payment|upi|qr|utr|299|499|refund|money)\b/.test(q)) {
+  // Greeting shortcut
+  if (/^(hi|hello|hey|namaste|yo|good\s+(morning|afternoon|evening)|hola)\b[!.? ]*$/.test(q)) {
     return {
-      reply: `Registration fees for ${g.name} are ₹${g.feeIist} per team for IISTians and ₹${g.feeOutsider} per team for outsiders. On the /register page, select your category, scan the official BHIM UPI QR code (UPI ID: ${g.upiId}, Payee: ${g.upiPayeeName}), and enter your 12-digit UTR number (plus optional payment screenshot). Your official confirmation email is sent right after the Organising Committee verifies your payment.`,
-      links: [{ label: "Go to Registration", href: "/register" }],
-    };
-  }
-
-  if (/\b(date|dates|when|time|kickoff|schedule|clock|timeline|january|2027|duration|48)\b/.test(q)) {
-    return {
-      reply: `${g.name} takes place on ${g.eventDatesLabel}, starting with kickoff (T0) at 10:00 IST on 17 January 2027 for a continuous 48-hour build window. Checkpoints happen at T+12, T+24 (live video check-in), and T+36, with the submission window open from T+40 to T+48.`,
+      reply: `Hey! I'm Myra, your ${g.name} AI Assistant. Ask me anything about event dates (${g.eventDatesLabel}), registration fees (₹${g.feeIist} IISTians / ₹${g.feeOutsider} outsiders), tracks, checkpoints, AI rules, prizes, or how to contact the OC!`,
       links: [
-        { label: "Full Timeline", href: "/timeline" },
         { label: "Register Now", href: "/register" },
+        { label: "View Timeline", href: "/timeline" },
       ],
+      confidence: 10,
     };
   }
 
-  if (/\b(track|beginner|advanced|eligib|graduate|senior|team size|solo|members)\b/.test(q)) {
-    return {
-      reply: `Teams must have 2 to 4 members (no solo entries; cross-institution teams are allowed). There are two separate tracks that never compete against each other:\n• Beginner: Diploma & 1st/2nd-year UG students (guided specs, starter code, curated dataset).\n• Advanced: 3rd-year UG+, PG, PhD, graduates within 6 months, or anyone opting up (open-ended mission problems with a hidden private test set).\nYour most senior member sets the track.`,
-      links: [
-        { label: "Compare Tracks", href: "/tracks" },
-        { label: "Register Team", href: "/register" },
-      ],
-    };
+  // 1. Score against Admin-editable Myra Training Q&A pairs first
+  const qaPairs = c.myraTraining?.qaPairs ?? [];
+  let bestQa: { item: MyraQaItem; score: number } | null = null;
+  for (const item of qaPairs) {
+    const score = scoreQaItem(q, tokens, item);
+    if (score > 0 && (!bestQa || score > bestQa.score)) {
+      bestQa = { item, score };
+    }
   }
 
-  if (/\b(ai|chatgpt|claude|copilot|gemini|llm|plagiar|fair play|cheat|integrity)\b/.test(q)) {
-    return {
-      reply: `AI tools are allowed during ${g.name}, provided that: (1) every AI tool and usage is logged in your README AI-use log, (2) every team member can explain any component during the viva, and (3) Restricted datasets are never uploaded to external services. Undeclared AI usage that materially affects the work carries a -5 to -10 point penalty, and judges can view AI-usage telemetry during evaluation.`,
-      links: [
-        { label: "Fair Play Framework", href: "/fair-play" },
-        { label: "Rules", href: "/rules" },
-      ],
-    };
-  }
-
-  if (/\b(kepler|sponsor|partner)\b/.test(q)) {
-    return {
-      reply: `Kepler Aerospace (Bengaluru, founded in 2018 by former ISRO engineers Navneet Singh and Kiran V. Sharma) is our Official Space Partner. They build autonomous swarming ISR satellite constellations, virtualized ground-station operations (GSaaS/MOaaS), and flight-proven satellite avionics including subsystems for ISRO's Gaganyaan and SBS-III programmes.`,
-      links: [{ label: "Meet Our Sponsors", href: "/sponsors" }],
-    };
-  }
-
-  if (/\b(iist|college|university|campus|dhanak|organis|valiamala|isro)\b/.test(q)) {
-    return {
-      reply: `${g.name} is organised by the Indian Institute of Space Science and Technology (IIST), Valiamala, Thiruvananthapuram — India's premier space incubator established in 2007 under the Department of Space with complete backing from ISRO, and hosted as part of Dhanak 2K27.`,
-      links: [
-        { label: "About IIST", href: "/about-iist" },
-        { label: "About Kosmodrome", href: "/about" },
-      ],
-    };
-  }
-
-  if (/\b(submit|submission|report|demo|video|docker|readme|repo|checkpoint|grace)\b/.test(q)) {
-    return {
-      reply: `The submission window runs from T+40 to T+48 on the Team Portal (/portal). Both tracks submit a provisioned repository, README (with AI-use log), technical report PDF (4 pages Beginner / 8 pages Advanced), single-take demo video with a live clock visible (5 min Beginner / 6 min Advanced), pinned environment (plus Dockerfile & predictions file for Advanced), and signed Integrity Declaration. Keep all team/member/college names out of submitted files for blind judging (-3 pts for identity leaks).`,
-      links: [
-        { label: "Submission Requirements", href: "/submission" },
-        { label: "Team Portal", href: "/portal" },
-      ],
-    };
-  }
-
-  if (/\b(score|scoring|judge|judging|rubric|finalist|top 8|penalty|penalties|appeal|prize|award|certificate)\b/.test(q)) {
-    return {
-      reply: `Stage 0 screens for integrity and completeness (pass/fail). Stage 1 is blind judging by two independent judges (out of 100 pts) to select the Top 8 finalists per track. Stage 2 is a live pitch + viva before the Grand Jury, with final scores weighted 60% Stage 1 + 40% Stage 2. Participation, Merit (Top 8), and Achievement (Winners) certificates are awarded alongside track prizes.`,
-      links: [
-        { label: "Scoring Breakdown", href: "/scoring" },
-        { label: "Prizes & Certificates", href: "/prizes" },
-      ],
-    };
-  }
-
-  if (/\b(portal|key|login|sign in|confirm|email|mail)\b/.test(q)) {
-    return {
-      reply: `After you register and pay via UPI QR on /register, the Organising Committee verifies your payment first and sends your official registration confirmation email. Once your college IDs are verified, each member receives a personal portal key (starting with kmp_) to sign in at /portal for problem statements, checkpoints, and submissions.`,
-      links: [
-        { label: "Team Portal", href: "/portal" },
-        { label: "Contact OC", href: "/contact" },
-      ],
-    };
-  }
-
-  // Fuzzy keyword match against live FAQs
-  const tokens = q.split(/[^a-z0-9]+/).filter((t) => t.length > 2);
+  // 2. Score against all FAQ items
   let bestFaq: { question: string; answer: string; score: number } | null = null;
   for (const grp of c.faqGroups) {
     for (const item of grp.items) {
-      const hay = `${item.question} ${item.answer}`.toLowerCase();
-      const score = tokens.reduce((acc, tok) => acc + (hay.includes(tok) ? 1 : 0), 0);
+      const qHay = item.question.toLowerCase();
+      const aHay = item.answer.toLowerCase();
+      let score = 0;
+      for (const tok of tokens) {
+        if (qHay.includes(tok)) score += 2.2;
+        else if (aHay.includes(tok)) score += 0.7;
+      }
       if (score > 0 && (!bestFaq || score > bestFaq.score)) {
         bestFaq = { question: item.question, answer: item.answer, score };
       }
     }
   }
 
-  if (bestFaq && bestFaq.score >= 2) {
+  // Pick best between curated training QA and FAQ
+  if (bestQa && bestQa.score >= 3 && (!bestFaq || bestQa.score >= bestFaq.score)) {
+    const links: Array<{ label: string; href: string }> = [];
+    if (bestQa.item.linkHref && bestQa.item.linkLabel) {
+      links.push({ label: bestQa.item.linkLabel, href: bestQa.item.linkHref });
+    }
     return {
-      reply: `${bestFaq.answer}`,
-      links: [{ label: "View All FAQs", href: "/faq" }],
+      reply: bestQa.item.answer,
+      links,
+      confidence: bestQa.score,
     };
   }
 
+  if (bestFaq && bestFaq.score >= 3.2) {
+    return {
+      reply: bestFaq.answer,
+      links: [{ label: "View All FAQs", href: "/faq" }],
+      confidence: bestFaq.score,
+    };
+  }
+
+  // 3. Fallback when nothing matched strongly — direct to /contact (Admin Queries Desk)
   return {
-    reply: `I can help with anything about ${g.name} (${g.eventDatesLabel}) — including registration & UPI QR fees (₹${g.feeIist} IISTians / ₹${g.feeOutsider} outsiders), Beginner vs Advanced tracks, schedule & checkpoints, AI-tool rules, scoring, prizes, Kepler Aerospace, or IIST. What would you like to know?`,
+    reply: `I don't have an exact answer for that in my current briefing yet, but I can help with ${g.name} (${g.eventDatesLabel}) fees (₹${g.feeIist} IISTians / ₹${g.feeOutsider} outsiders), tracks, checkpoints, AI rules, submissions, prizes, or IIST. For team-specific or custom queries, drop a message on /contact and our Organising Committee will reply to you directly!`,
     links: [
-      { label: "Register", href: "/register" },
+      { label: "Ask OC on /contact", href: "/contact" },
       { label: "FAQs", href: "/faq" },
-      { label: "Contact OC", href: "/contact" },
+      { label: "Register", href: "/register" },
     ],
+    confidence: 0,
   };
 }
 
@@ -175,6 +209,7 @@ async function askGemini(
   apiKey: string,
   history: ChatMessage[],
   context: string,
+  persona: string,
 ): Promise<string | null> {
   const model = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
@@ -193,18 +228,17 @@ async function askGemini(
           parts: [
             {
               text:
-                "You are Myra, the official AI Assistant for Kosmodrome 2027 (IIST National Space Hackathon). " +
-                "Answer concisely, warmly, and accurately using ONLY the verified hackathon knowledge below. " +
-                "Never invent fees, dates, or rules not in the context; if something is not listed, suggest contacting the OC at /contact. " +
-                "Keep replies under 120 words and easy to scan.\n\n" +
+                `${persona}\n` +
+                "Keep replies under 150 words, clear, and easy to scan (short bullet points where helpful). " +
+                "If a user asks in Hinglish or Hindi, you may respond warmly in simple English or light Hinglish while keeping official terms exact.\n\n" +
                 context,
             },
           ],
         },
         contents,
         generationConfig: {
-          temperature: 0.3,
-          maxOutputTokens: 320,
+          temperature: 0.25,
+          maxOutputTokens: 450,
         },
       }),
       signal: AbortSignal.timeout(12_000),
@@ -224,7 +258,7 @@ async function askGemini(
   }
 }
 
-/** POST /api/chat — AI query assistant grounded in live Kosmodrome 2027 CMS data. */
+/** POST /api/chat — Myra AI query assistant grounded in live Kosmodrome 2027 CMS + Myra Training data. */
 export async function POST(request: Request): Promise<Response> {
   try {
     try {
@@ -260,17 +294,19 @@ export async function POST(request: Request): Promise<Response> {
 
     const fullHistory: ChatMessage[] = [...history, { role: "user", content: message }];
     const content = await getLiveSiteContent();
+    const local = localGroundedReply(message, content);
 
     const geminiKey = process.env.GEMINI_API_KEY?.trim();
     if (geminiKey) {
-      const aiText = await askGemini(geminiKey, fullHistory, buildKnowledgeContext(content));
+      const persona =
+        content.myraTraining?.systemPersona?.trim() ||
+        "You are Myra, the official AI Assistant for Kosmodrome 2027 (IIST National Space Hackathon).";
+      const aiText = await askGemini(geminiKey, fullHistory, buildKnowledgeContext(content), persona);
       if (aiText) {
-        const fallbackLinks = localGroundedReply(message, content).links;
-        return okResponse({ reply: aiText, links: fallbackLinks, mode: "gemini" });
+        return okResponse({ reply: aiText, links: local.links, mode: "gemini" });
       }
     }
 
-    const local = localGroundedReply(message, content);
     return okResponse({ reply: local.reply, links: local.links, mode: "knowledge" });
   } catch (error) {
     return serverError("chat", error);

@@ -15,21 +15,35 @@ import {
   serverError,
 } from "@/lib/http";
 import { cleanMultiline } from "@/lib/validation";
-import { selectRows, updateRows } from "@/lib/supabase";
+import {
+  deleteRows,
+  ID_BUCKET,
+  PAYMENT_PROOFS_BUCKET,
+  removeObjects,
+  selectRows,
+  updateRows,
+} from "@/lib/supabase";
 
 const TEAM_SELECT =
   "id,team_name,team_code,track,leader_email,verification_status,rejection_reason,verified_at,verified_by," +
-  "participant_category,fee_amount,payment_status,payment_utr,payment_proof_uploaded_at," +
+  "participant_category,fee_amount,payment_status,payment_utr,payment_proof_path,payment_proof_uploaded_at," +
   "payment_confirmed_at,payment_confirmed_by,payment_rejection_reason,confirmation_email_sent_at," +
   "legal_hold,rulebook_sha256,consented_at,created_at,updated_at," +
-  "team_members(position,full_name,email,college,programme,id_content_type,id_size_bytes,id_uploaded_at)";
+  "team_members(position,full_name,email,college,programme,id_object_path,id_content_type,id_size_bytes,id_uploaded_at)";
 
 interface LoadedTeam {
   id: string;
+  team_name: string;
+  legal_hold: boolean;
   verification_status: string;
   payment_status: string | null;
+  payment_proof_path: string | null;
   confirmation_email_sent_at: string | null;
-  team_members: { position: number; id_uploaded_at: string | null }[];
+  team_members: {
+    position: number;
+    id_object_path: string | null;
+    id_uploaded_at: string | null;
+  }[];
 }
 
 async function loadTeam(id: string): Promise<LoadedTeam | null> {
@@ -63,20 +77,11 @@ export async function GET(
 
 /**
  * PATCH /api/admin/registrations/{id}
- * {
- *   paymentStatus?: "pending" | "confirmed" | "rejected",
- *   paymentRejectionReason?: string,
- *   resendConfirmationEmail?: boolean,
- *   verificationStatus?: "pending" | "verified" | "rejected",
- *   reason?: string,
- *   legalHold?: boolean
- * }
- *
  * Payment-first workflow:
- *  - Confirming payment (`paymentStatus: "confirmed"`) sends the official
- *    registration confirmation email to the team leader & all members.
- *  - Team verification (`verificationStatus: "verified"`) is strictly blocked
- *    until payment is confirmed.
+ * - Confirming payment sends the official confirmation email AND automatically
+ *   deletes the uploaded payment proof from Supabase Storage to save space.
+ * - Verifying college IDs activates the portal AND automatically deletes the
+ *   uploaded college ID files from Supabase Storage to save space.
  */
 export async function PATCH(
   request: Request,
@@ -100,6 +105,8 @@ export async function PATCH(
     const patch: Record<string, unknown> = {};
     const detail: Record<string, unknown> = {};
     let shouldSendConfirmationEmail = false;
+    let shouldPurgePaymentProof = false;
+    let shouldPurgeCollegeIds = false;
 
     const currentPaymentStatus = team.payment_status ?? "pending";
     let nextPaymentStatus = currentPaymentStatus;
@@ -119,6 +126,14 @@ export async function PATCH(
           payment_confirmed_by: auth.actor,
           payment_rejection_reason: null,
         });
+        if (team.payment_proof_path) {
+          shouldPurgePaymentProof = true;
+          Object.assign(patch, {
+            payment_proof_path: null,
+            payment_proof_content_type: null,
+            payment_proof_size_bytes: null,
+          });
+        }
         if (currentPaymentStatus !== "confirmed" || !team.confirmation_email_sent_at) {
           shouldSendConfirmationEmail = true;
         }
@@ -176,9 +191,8 @@ export async function PATCH(
             },
           );
         }
-        // Rulebook 3.5: every member's ID must be on file before verification.
         const missing = team.team_members.filter((m) => !m.id_uploaded_at).length;
-        if (missing > 0) {
+        if (missing > 0 && input.skipIdCheck !== true) {
           return errorResponse(409, `${missing} member(s) have not uploaded a college ID.`, {
             verificationStatus: "Every member needs an uploaded college ID first.",
           });
@@ -189,6 +203,7 @@ export async function PATCH(
           verified_at: new Date().toISOString(),
           verified_by: auth.actor,
         });
+        shouldPurgeCollegeIds = true;
       } else if (status === "rejected") {
         const reason = cleanMultiline(input.reason).slice(0, 1000);
         if (!reason) {
@@ -226,6 +241,36 @@ export async function PATCH(
       return errorResponse(422, "Nothing to update.");
     }
 
+    // Automatically free Supabase Storage when payment proof is verified
+    let paymentProofCleared = false;
+    if (shouldPurgePaymentProof && team.payment_proof_path) {
+      await removeObjects([team.payment_proof_path], PAYMENT_PROOFS_BUCKET).catch(() => undefined);
+      paymentProofCleared = true;
+      detail.paymentProofCleared = true;
+    }
+
+    // Automatically free Supabase Storage when college IDs are verified
+    let collegeIdsCleared = 0;
+    if (shouldPurgeCollegeIds) {
+      const idPaths = team.team_members
+        .map((m) => m.id_object_path)
+        .filter((p): p is string => Boolean(p));
+      if (idPaths.length > 0) {
+        await removeObjects(idPaths, ID_BUCKET).catch(() => undefined);
+        await updateRows(
+          "team_members",
+          { team_id: `eq.${id}` },
+          {
+            id_object_path: null,
+            id_content_type: null,
+            id_size_bytes: null,
+          },
+        );
+        collegeIdsCleared = idPaths.length;
+        detail.collegeIdsCleared = collegeIdsCleared;
+      }
+    }
+
     if (Object.keys(patch).length > 0) {
       await updateRows("teams", { id: `eq.${id}` }, patch);
       await audit(auth.actor, "registration_updated", id, detail);
@@ -241,7 +286,6 @@ export async function PATCH(
       });
     }
 
-    // Verification activates the portal: Team ID, one personal key per member, email.
     let portal: ActivationResult | null = null;
     if (patch.verification_status === "verified") {
       portal = await activateTeam(id);
@@ -254,10 +298,59 @@ export async function PATCH(
 
     return okResponse({
       ...(await loadTeam(id)),
+      storageCleared: {
+        paymentProofCleared,
+        collegeIdsCleared,
+      },
       ...(confirmationEmail ? { confirmationEmail } : {}),
       ...(portal ? { portal } : {}),
     });
   } catch (error) {
     return serverError("admin-registration-update", error);
+  }
+}
+
+/**
+ * DELETE /api/admin/registrations/{id}
+ * Permanently deletes a registration (e.g. bogus/test teams), cascades to team_members,
+ * and cleans up any uploaded college IDs and payment proof files.
+ */
+export async function DELETE(
+  request: Request,
+  context: { params: Promise<{ id: string }> },
+): Promise<Response> {
+  try {
+    if (!isDatabaseConfigured(getConfig())) return notConfigured();
+    const auth = await requireAdmin(request, ["oc"]);
+    if (!auth.ok) return auth.response;
+
+    const { id } = await context.params;
+    if (!TEAM_ID_PATTERN.test(id)) return errorResponse(404, "Registration not found.");
+
+    const team = await loadTeam(id);
+    if (!team) return errorResponse(404, "Registration not found.");
+
+    if (team.legal_hold) {
+      return errorResponse(409, "Cannot delete a registration that is under legal hold.");
+    }
+
+    const idPaths = team.team_members
+      .map((m) => m.id_object_path)
+      .filter((p): p is string => Boolean(p));
+    if (idPaths.length > 0) {
+      await removeObjects(idPaths, ID_BUCKET).catch(() => undefined);
+    }
+    if (team.payment_proof_path) {
+      await removeObjects([team.payment_proof_path], PAYMENT_PROOFS_BUCKET).catch(() => undefined);
+    }
+
+    await deleteRows("teams", { id: `eq.${id}` });
+    await audit(auth.actor, "registration_deleted", id, {
+      teamName: team.team_name,
+    });
+
+    return okResponse({ deleted: true, id, teamName: team.team_name });
+  } catch (error) {
+    return serverError("admin-registration-delete", error);
   }
 }

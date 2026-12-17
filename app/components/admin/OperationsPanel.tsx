@@ -6,16 +6,6 @@ import { useToast } from "../effects/ToastProvider";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 
-interface ContactMsg {
-  id: string;
-  name: string;
-  email: string;
-  topic: string;
-  message: string;
-  status: "new" | "in_progress" | "resolved";
-  created_at: string;
-}
-
 interface AppealRow {
   id: string;
   team_id: string;
@@ -34,16 +24,11 @@ export function OperationsPanel({
   actor: string;
 }) {
   const { toast } = useToast();
-  const [messages, setMessages] = useState<ContactMsg[]>([]);
   const [appeals, setAppeals] = useState<AppealRow[]>([]);
   const [busyOp, setBusyOp] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const [mRes, aRes] = await Promise.all([
-      adminRequest<{ messages: ContactMsg[] }>(token, actor, "GET", "/api/admin/messages?limit=100"),
-      adminRequest<{ appeals: AppealRow[] }>(token, actor, "GET", "/api/admin/appeals"),
-    ]);
-    if (mRes.ok) setMessages(mRes.data.messages ?? []);
+    const aRes = await adminRequest<{ appeals: AppealRow[] }>(token, actor, "GET", "/api/admin/appeals");
     if (aRes.ok) setAppeals(aRes.data.appeals ?? []);
   }, [token, actor]);
 
@@ -60,16 +45,6 @@ export function OperationsPanel({
       return;
     }
     toast({ title: `${label} complete`, tone: "success" });
-    await load();
-  }
-
-  async function updateMsgStatus(id: string, status: "new" | "in_progress" | "resolved") {
-    const res = await adminRequest(token, actor, "PATCH", `/api/admin/messages/${id}`, { status });
-    if (!res.ok) {
-      toast({ title: "Update failed", description: res.message, tone: "warning" });
-      return;
-    }
-    toast({ title: `Message marked ${status}`, tone: "success" });
     await load();
   }
 
@@ -153,42 +128,6 @@ export function OperationsPanel({
             Publish Final Results
           </Button>
         </div>
-      </section>
-
-      {/* Contact Messages */}
-      <section className="space-y-4 rounded-xl border border-border bg-surface p-5 sm:p-6">
-        <h3 className="text-lg font-semibold text-foreground">
-          Contact Messages ({messages.length})
-        </h3>
-        {messages.length === 0 ? (
-          <p className="text-sm text-muted">No contact messages yet.</p>
-        ) : (
-          <div className="space-y-3">
-            {messages.map((m) => (
-              <div key={m.id} className="rounded-lg border border-border bg-background p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <span className="font-semibold text-foreground">{m.name}</span>{" "}
-                    <span className="font-mono text-xs text-muted">({m.email})</span>{" "}
-                    <Badge tone="primary">{m.topic}</Badge>{" "}
-                    <Badge tone={m.status === "resolved" ? "success" : m.status === "in_progress" ? "warning" : "neutral"}>
-                      {m.status}
-                    </Badge>
-                  </div>
-                  <div className="flex gap-1.5">
-                    <Button type="button" size="sm" variant="ghost" onClick={() => void updateMsgStatus(m.id, "in_progress")}>
-                      In Progress
-                    </Button>
-                    <Button type="button" size="sm" variant="secondary" onClick={() => void updateMsgStatus(m.id, "resolved")}>
-                      Resolve
-                    </Button>
-                  </div>
-                </div>
-                <p className="mt-2 whitespace-pre-wrap text-sm text-muted">{m.message}</p>
-              </div>
-            ))}
-          </div>
-        )}
       </section>
 
       {/* Appeals */}

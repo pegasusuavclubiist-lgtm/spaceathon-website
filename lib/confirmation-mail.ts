@@ -48,7 +48,7 @@ export async function sendRegistrationConfirmationEmail(
 
   const content = await getLiveSiteContent();
   const eventName = content.general.name || "Kosmodrome 2027";
-  const eventDates = content.general.eventDatesLabel || "17–18 January 2027";
+  const eventDates = content.general.eventDatesLabel || "16–17 January 2027";
   const categoryLabel =
     team.participant_category === "iist" ? "IISTian" : "Outsider";
   const feeAmount =

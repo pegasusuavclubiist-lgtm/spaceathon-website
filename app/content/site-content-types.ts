@@ -26,6 +26,21 @@ export interface SponsorItem {
   websiteUrl: string | null;
 }
 
+export interface MyraQaItem {
+  id: string;
+  question: string;
+  answer: string;
+  keywords: string[];
+  linkLabel?: string | null;
+  linkHref?: string | null;
+}
+
+export interface MyraTrainingConfig {
+  systemPersona: string;
+  customNotes: string;
+  qaPairs: MyraQaItem[];
+}
+
 export interface SiteGeneralSettings {
   name: string;
   displayName: string;
@@ -100,6 +115,7 @@ export interface SiteContentBundle {
   sponsors: SponsorItem[];
   contactChannels: ContactChannel[];
   ocContactNotes: Array<{ title: string; body: string }>;
+  myraTraining: MyraTrainingConfig;
 }
 
 export type SiteContentSectionKey = keyof SiteContentBundle;
@@ -137,4 +153,5 @@ export const SITE_CONTENT_SECTIONS: readonly SiteContentSectionKey[] = [
   "sponsors",
   "contactChannels",
   "ocContactNotes",
+  "myraTraining",
 ] as const;

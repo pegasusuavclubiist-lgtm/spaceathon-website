@@ -12,7 +12,7 @@ import { getLiveSiteContent } from "@/lib/site-content";
 export const metadata: Metadata = {
   title: "Timeline",
   description:
-    "The full Kosmodrome 2027 schedule (17–18 January 2027): registration, kickoff, checkpoints, hard close, blind judging, finals and results.",
+    "The full Kosmodrome 2027 schedule (16–17 January 2027): registration, kickoff, checkpoints, hard close, blind judging, finals and results.",
   alternates: {
     canonical: "/timeline",
   },

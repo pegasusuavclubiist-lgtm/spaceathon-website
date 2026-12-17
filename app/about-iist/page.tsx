@@ -223,7 +223,7 @@ export default function AboutIistPage() {
                 <p className="mt-1 max-w-2xl text-sm leading-relaxed text-muted">
                   Kosmodrome brings student innovators from across India into
                   IIST&apos;s space-engineering ecosystem for 48 hours of sealed,
-                  auditable mission challenges on 17–18 January 2027.
+                  auditable mission challenges on 16–17 January 2027.
                 </p>
               </div>
             </div>

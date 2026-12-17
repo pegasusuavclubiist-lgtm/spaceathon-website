@@ -157,7 +157,7 @@ export function Footer() {
             {siteConfig.organiser}.
           </p>
           <p className="font-mono text-[0.625rem] uppercase tracking-[0.14em]">
-            17–18 January 2027 · all systems go
+            16–17 January 2027 · all systems go
           </p>
         </div>
       </div>

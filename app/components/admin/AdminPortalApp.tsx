@@ -7,7 +7,10 @@ import { Button } from "../ui/Button";
 import { Button3D } from "../ui/Button3D";
 import { cn } from "../ui/cn";
 import { JudgesAiPanel } from "./JudgesAiPanel";
+import { ManualRegistrationPanel } from "./ManualRegistrationPanel";
+import { MyraTrainingPanel } from "./MyraTrainingPanel";
 import { OperationsPanel } from "./OperationsPanel";
+import { QueriesPanel } from "./QueriesPanel";
 import { RegistrationsPanel } from "./RegistrationsPanel";
 import { WebsiteCmsPanel } from "./WebsiteCmsPanel";
 
@@ -15,10 +18,13 @@ const TOKEN_STORAGE_KEY = "kosmodrome_admin_token";
 const ACTOR_STORAGE_KEY = "kosmodrome_admin_actor";
 
 const TABS = [
-  { id: "cms", label: "Website CMS (Edit Everything)" },
   { id: "registrations", label: "Registrations & Payments" },
+  { id: "manual", label: "Manual Registration" },
+  { id: "queries", label: "Queries & Replies" },
+  { id: "myra", label: "Myra AI Training" },
+  { id: "cms", label: "Website CMS" },
   { id: "judges", label: "Judges & AI Usage" },
-  { id: "operations", label: "Messages, Appeals & Results" },
+  { id: "operations", label: "Operations & Appeals" },
 ] as const;
 
 type AdminTab = (typeof TABS)[number]["id"];
@@ -32,7 +38,7 @@ export function AdminPortalApp() {
   const [verifying, setVerifying] = useState(false);
 
   const [identity, setIdentity] = useState<{ actor: string; role: string } | null>(null);
-  const [tab, setTab] = useState<AdminTab>("cms");
+  const [tab, setTab] = useState<AdminTab>("registrations");
 
   const verifySession = useCallback(async (t: string, a: string) => {
     setVerifying(true);
@@ -120,7 +126,7 @@ export function AdminPortalApp() {
               type="text"
               value={actorInput}
               onChange={(e) => setActorInput(e.target.value)}
-              placeholder="e.g. Vedendra Vardhan"
+              placeholder="e.g. Ishaan Mundhra"
               className="mt-2 w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground"
             />
           </div>
@@ -184,8 +190,11 @@ export function AdminPortalApp() {
       </div>
 
       <div>
-        {tab === "cms" ? <WebsiteCmsPanel token={token} actor={actor} /> : null}
         {tab === "registrations" ? <RegistrationsPanel token={token} actor={actor} /> : null}
+        {tab === "manual" ? <ManualRegistrationPanel token={token} actor={actor} /> : null}
+        {tab === "queries" ? <QueriesPanel token={token} actor={actor} /> : null}
+        {tab === "myra" ? <MyraTrainingPanel token={token} actor={actor} /> : null}
+        {tab === "cms" ? <WebsiteCmsPanel token={token} actor={actor} /> : null}
         {tab === "judges" ? <JudgesAiPanel token={token} actor={actor} /> : null}
         {tab === "operations" ? <OperationsPanel token={token} actor={actor} /> : null}
       </div>

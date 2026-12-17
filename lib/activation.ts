@@ -25,7 +25,7 @@ function mailBody(name: string, teamCode: string, key: string): { subject: strin
     text: [
       `Hello ${name},`,
       "",
-      `Your team has been verified for Kosmodrome 2027 (17–18 January 2027 · 48 Hours to Orbit). Your Team ID is ${teamCode}.`,
+      `Your team has been verified for Kosmodrome 2027 (16–17 January 2027 · 48 Hours to Orbit). Your Team ID is ${teamCode}.`,
       "",
       "This is your personal portal key. It signs you in to the event portal, where you sign the",
       "Integrity Declaration before kickoff, get the problem statements at T0, and make your submission.",

@@ -32,16 +32,16 @@ export const siteConfig = {
   subtitle: brand.subtitle,
   organiser: brand.organiser,
   factsLine:
-    "National level | 17–18 January 2027 | 48 hours | Beginner and Advanced tracks",
+    "National level | 16–17 January 2027 | 48 hours | Beginner and Advanced tracks",
   description:
-    "Kosmodrome 2027: 48 Hours to Orbit is the IIST National Space Hackathon — taking place on 17–18 January 2027 with Beginner and Advanced tracks.",
+    "Kosmodrome 2027: 48 Hours to Orbit is the IIST National Space Hackathon — taking place on 16–17 January 2027 with Beginner and Advanced tracks.",
 
   siteUrl:
     process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") ??
     "http://localhost:3000",
 
-  eventStartISO: "2027-01-17T10:00:00+05:30" as string | null,
-  eventDatesLabel: "17–18 January 2027",
+  eventStartISO: "2027-01-16T10:00:00+05:30" as string | null,
+  eventDatesLabel: "16–17 January 2027",
   registrationOpen: true,
 
   registrationFee: "₹299 (IISTians) / ₹499 (Outsiders)" as string | null,
