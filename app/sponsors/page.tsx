@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Reveal } from "@/app/components/fx/Reveal";
 import { SpotlightGroup } from "@/app/components/fx/SpotlightGroup";
 import { SpotlightTile } from "@/app/components/fx/SpotlightTile";
@@ -15,7 +16,7 @@ import { getLiveSiteContent } from "@/lib/site-content";
 export const metadata: Metadata = {
   title: "Sponsors",
   description:
-    "Official sponsors and space industry partners of Kosmodrome 2027, led by Kepler Aerospace.",
+    "Official sponsors and space industry partners of Kosmodrome 2027, including Kepler Aerospace (Official Space Partner) and Aerovity Advanced Systems (Track Partner).",
   alternates: { canonical: "/sponsors" },
 };
 
@@ -52,11 +53,45 @@ const keplerFacts = [
   { label: "Focus", value: "Swarm ISR · GSaaS · Satellite Avionics" },
 ];
 
+const aerovityHighlights = [
+  {
+    eyebrow: "01 · Rapid Manufacturing",
+    title: "Precision Additive Manufacturing & Prototyping",
+    body: "Operates an in-house FDM additive manufacturing workshop in Surat, Gujarat, delivering functional engineering prototypes, jigs, structural brackets, and custom hardware parts in PLA+, PETG, ABS+, ASA, TPU, PC, and PA-CF.",
+  },
+  {
+    eyebrow: "02 · Aerospace & UAV Hardware",
+    title: "Payload Mounts, Sensor Holders & UAV Assemblies",
+    body: "Builds tailored payload integration brackets, sensor holders for robotics and UAV development, flexible TPU interfaces, and assembly fixtures designed around real engineering tolerances.",
+  },
+  {
+    eyebrow: "03 · Private CAD Workflow",
+    title: "NDA-Backed Instant Quoting & Workshop Review",
+    body: "Combines instant online STL/STEP quoting with hands-on workshop review and NDA-backed private CAD workspaces so student and industry engineering teams can iterate on hardware rapidly.",
+  },
+  {
+    eyebrow: "04 · Track Partner",
+    title: "Empowering Kosmodrome 2027 Problem Tracks",
+    body: "Led by aeronautical engineer and Founder & CEO Akshat Sharma, Aerovity Advanced Systems joins Kosmodrome 2027 as an official Track Partner supporting real-world aerospace engineering challenges and judging.",
+  },
+];
+
+const aerovityFacts = [
+  { label: "Role", value: "Track Partner" },
+  { label: "Headquarters", value: "Surat, Gujarat, India" },
+  { label: "Founder & CEO", value: "Akshat Sharma" },
+  { label: "Focus", value: "Advanced Manufacturing · UAV & Aerospace Prototyping" },
+];
+
 export default async function SponsorsPage() {
   const { general, sponsors } = await getLiveSiteContent();
 
   const otherSponsors = sponsors.filter(
-    (s) => s.id !== "kepler-aerospace" && !s.name.toLowerCase().includes("kepler"),
+    (s) =>
+      s.id !== "kepler-aerospace" &&
+      s.id !== "aerovity-advanced-systems" &&
+      !s.name.toLowerCase().includes("kepler") &&
+      !s.name.toLowerCase().includes("aerovity"),
   );
 
   return (
@@ -64,7 +99,7 @@ export default async function SponsorsPage() {
       <PageHeader
         eyebrow="Mission partners"
         title="Sponsors & Industry Partners"
-        description={`Kosmodrome ${general.year} (${general.eventDatesLabel}) is supported by space-tech leaders building India's orbital and ground-segment future.`}
+        description={`Kosmodrome ${general.year} (${general.eventDatesLabel}) is supported by space-tech and advanced manufacturing leaders building India's aerospace future.`}
       >
         <div className="flex flex-wrap gap-3">
           <Button3D href="/register" data-cursor="LAUNCH">
@@ -76,7 +111,7 @@ export default async function SponsorsPage() {
         </div>
       </PageHeader>
 
-      {/* Featured Sponsor: Kepler Aerospace */}
+      {/* Featured Sponsor 1: Kepler Aerospace */}
       <section className="mt-12" aria-labelledby="kepler-heading" data-hud="KEPLER AEROSPACE">
         <BeamBorder className="rounded-2xl">
           <div className="rounded-2xl border border-border bg-surface p-6 shadow-[var(--elev-2)] sm:p-10">
@@ -153,6 +188,105 @@ export default async function SponsorsPage() {
 
         <div className="mt-8 grid gap-4 md:grid-cols-2">
           {keplerHighlights.map((item, idx) => (
+            <Reveal key={item.title} delay={idx * 70} className="h-full">
+              <TiltCard spotlight className="h-full rounded-xl">
+                <Card className="h-full hover:border-border-strong">
+                  <p className="font-mono text-[0.625rem] uppercase tracking-[0.16em] text-primary">
+                    {item.eyebrow}
+                  </p>
+                  <h3 className="mt-2 text-lg font-semibold tracking-tight text-foreground">
+                    {item.title}
+                  </h3>
+                  <p className="mt-2 text-sm leading-relaxed text-muted">
+                    {item.body}
+                  </p>
+                </Card>
+              </TiltCard>
+            </Reveal>
+          ))}
+        </div>
+      </section>
+
+      {/* Featured Sponsor 2: Aerovity Advanced Systems (Track Partner) */}
+      <section className="mt-16" aria-labelledby="aerovity-heading" data-hud="AEROVITY ADVANCED SYSTEMS">
+        <BeamBorder className="rounded-2xl">
+          <div className="rounded-2xl border border-border bg-surface p-6 shadow-[var(--elev-2)] sm:p-10">
+            <div className="grid gap-8 lg:grid-cols-[280px_1fr] lg:items-center">
+              <div className="flex flex-col items-center justify-center rounded-xl border border-border bg-white p-6 text-center shadow-sm">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/logos/aerovity-logo.png"
+                  alt="Aerovity Advanced Systems logo"
+                  className="h-24 w-auto max-w-full object-contain"
+                />
+                <span className="mt-3 font-mono text-[0.625rem] uppercase tracking-[0.18em] text-neutral-600">
+                  Track Partner
+                </span>
+              </div>
+
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge tone="primary">Track Partner</Badge>
+                  <Badge tone="accent">Surat, Gujarat · Est. 2026</Badge>
+                </div>
+                <h2
+                  id="aerovity-heading"
+                  className="mt-3 text-2xl font-bold tracking-tight text-foreground sm:text-3xl"
+                >
+                  Aerovity Advanced Systems
+                </h2>
+                <p className="mt-3 text-sm leading-relaxed text-muted sm:text-base">
+                  Aerovity Advanced Systems LLP is an engineering-focused advanced manufacturing
+                  and rapid prototyping company based in Surat, Gujarat. Founded by aeronautical
+                  engineer Akshat Sharma, Aerovity helps aerospace, UAV, robotics, and hardware
+                  teams move seamlessly from CAD models to precision-manufactured functional parts.
+                </p>
+                <p className="mt-3 text-sm leading-relaxed text-muted sm:text-base">
+                  With an in-house fleet of precision FDM machines, engineering-grade filaments
+                  (PLA+, PETG, ABS+, ASA, TPU, PC, and PA-CF), NDA-protected CAD workspaces, and
+                  hands-on workshop review, Aerovity joins Kosmodrome {general.year} as an official{" "}
+                  <strong className="text-foreground">Track Partner</strong>.
+                </p>
+
+                <div className="mt-5 flex flex-wrap gap-3">
+                  <Link
+                    href="/sponsors/aerovity"
+                    className="inline-flex items-center rounded-md border border-primary bg-primary-soft px-4 py-2 text-sm font-medium text-primary transition-colors hover:bg-primary hover:text-primary-foreground"
+                  >
+                    Open Aerovity Partner Page →
+                  </Link>
+                  <a
+                    href="https://aerovity.in"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center rounded-md border border-border bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors hover:border-border-strong"
+                  >
+                    Visit aerovity.in ↗
+                  </a>
+                </div>
+              </div>
+            </div>
+
+            <dl className="mt-8 grid gap-3 border-t border-border/70 pt-6 sm:grid-cols-2 lg:grid-cols-4">
+              {aerovityFacts.map((fact) => (
+                <div
+                  key={fact.label}
+                  className="rounded-lg border border-border bg-background/70 p-3.5"
+                >
+                  <dt className="font-mono text-[0.625rem] uppercase tracking-[0.14em] text-muted">
+                    {fact.label}
+                  </dt>
+                  <dd className="mt-1 text-sm font-semibold text-foreground">
+                    {fact.value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </BeamBorder>
+
+        <div className="mt-8 grid gap-4 md:grid-cols-2">
+          {aerovityHighlights.map((item, idx) => (
             <Reveal key={item.title} delay={idx * 70} className="h-full">
               <TiltCard spotlight className="h-full rounded-xl">
                 <Card className="h-full hover:border-border-strong">

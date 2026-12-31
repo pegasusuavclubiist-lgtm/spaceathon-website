@@ -32,7 +32,9 @@ import {
 } from "@/app/content/event-data";
 import { brand, siteConfig, TBA } from "@/app/content/site-config";
 import type {
+  AnnouncementItem,
   MyraTrainingConfig,
+  ProblemReleaseConfig,
   SiteContentBundle,
   SiteContentSectionKey,
   SponsorItem,
@@ -50,11 +52,11 @@ export const DEFAULT_SPONSORS: SponsorItem[] = [
     websiteUrl: "https://kepleraero.com",
   },
   {
-    id: "partner-1",
-    name: TBA,
-    tier: "Partner",
-    logoUrl: null,
-    websiteUrl: null,
+    id: "aerovity-advanced-systems",
+    name: "Aerovity Advanced Systems",
+    tier: "Track Partner",
+    logoUrl: "/logos/aerovity-logo.png",
+    websiteUrl: "https://aerovity.in",
   },
   {
     id: "partner-2",
@@ -249,6 +251,47 @@ export const DEFAULT_MYRA_TRAINING: MyraTrainingConfig = {
   ],
 };
 
+export const DEFAULT_ANNOUNCEMENTS: AnnouncementItem[] = [
+  {
+    id: "ann-aerovity",
+    title: "Aerovity Advanced Systems joins as Track Partner",
+    body: "We are excited to welcome Aerovity Advanced Systems (Surat, Gujarat) as an official Track Partner for Kosmodrome 2027 alongside Kepler Aerospace.",
+    date: "31 Dec 2026",
+    category: "mission",
+    pinned: true,
+    linkLabel: "Meet our partners",
+    linkHref: "/sponsors/aerovity",
+  },
+  {
+    id: "ann-rulebook",
+    title: "Official Rulebook & Registration Live",
+    body: "Registrations are open for both Beginner and Advanced tracks. Event dates: 16–17 January 2027 (48 hours online, kickoff T0 at 10:00 IST). Review the official rules and register before D-5.",
+    date: "22 Dec 2026",
+    category: "deadline",
+    pinned: true,
+    linkLabel: "Register now",
+    linkHref: "/register",
+  },
+  {
+    id: "ann-problems-sealed",
+    title: "Problem Statements Sealed & Encrypted Until T0",
+    body: "All track problem statements and datasets are AES-256-GCM encrypted and will unlock on the Team Portal at kickoff (16 Jan 2027, 10:00 IST) once released by the Organising Committee.",
+    date: "31 Dec 2026",
+    category: "update",
+    pinned: false,
+    linkLabel: "Open Team Portal",
+    linkHref: "/portal",
+  },
+];
+
+export const DEFAULT_PROBLEM_RELEASE: ProblemReleaseConfig = {
+  released: false,
+  releasedAt: null,
+  releasedBy: null,
+  syncWithClock: true,
+  releaseNote: "",
+};
+
 export function getDefaultSiteContent(): SiteContentBundle {
   return {
     general: {
@@ -314,6 +357,8 @@ export function getDefaultSiteContent(): SiteContentBundle {
     contactChannels: structuredClone(contactChannels),
     ocContactNotes: structuredClone(ocContactNotes),
     myraTraining: structuredClone(DEFAULT_MYRA_TRAINING),
+    announcements: structuredClone(DEFAULT_ANNOUNCEMENTS),
+    problemRelease: structuredClone(DEFAULT_PROBLEM_RELEASE),
   };
 }
 
@@ -350,6 +395,17 @@ export async function getLiveSiteContent(): Promise<SiteContentBundle> {
           customNotes: d.customNotes ?? defaults.myraTraining.customNotes,
           qaPairs: Array.isArray(d.qaPairs) ? d.qaPairs : defaults.myraTraining.qaPairs,
         };
+      } else if (
+        row.section === "problemRelease" &&
+        typeof row.data === "object" &&
+        !Array.isArray(row.data)
+      ) {
+        merged.problemRelease = {
+          ...defaults.problemRelease,
+          ...(row.data as Partial<ProblemReleaseConfig>),
+        };
+      } else if (row.section === "announcements" && Array.isArray(row.data)) {
+        merged.announcements = row.data;
       } else {
         merged[row.section] = row.data;
       }

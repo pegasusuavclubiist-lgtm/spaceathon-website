@@ -5,10 +5,11 @@ import { TEAM_ID_PATTERN } from "@/lib/college-id";
 import { errorResponse, okResponse, readJson } from "@/lib/http";
 import { route } from "@/lib/route";
 import { newId, newPortalToken, sha256Hex } from "@/lib/security";
-import { insertRow, selectRows } from "@/lib/supabase";
+import { deleteRows, insertRow, selectRows } from "@/lib/supabase";
 import { cleanLine } from "@/lib/validation";
 
 const ROLES = ["judge", "chair", "moderator", "grand_jury"];
+const TRIAL_NAME_RE = /\b(trial|test|demo|dummy|sample|temp|qa)\b/i;
 
 /** GET /api/admin/judges: judges and their load (keys are never shown again). */
 export const GET = route("admin-judges", async (request) => {
@@ -69,4 +70,45 @@ export const PUT = route("admin-judge-conflict", async (request) => {
   await insertRow("judge_conflicts", { judge_id: judgeId, team_id: teamId, reason: cleanLine(input.reason).slice(0, 200) || null }, "judge_id");
   await audit(auth.actor, "judge_conflict_declared", judgeId, { teamId });
   return okResponse({ judgeId, teamId });
+});
+
+/**
+ * DELETE /api/admin/judges?id=jdg_...  OR  DELETE /api/admin/judges?mode=trial
+ * Removes a specific judge (e.g. a trial judge) or bulk-removes all trial/test
+ * judges along with their assignments, conflicts, and score sheets.
+ */
+export const DELETE = route("admin-judge-delete", async (request) => {
+  const auth = await requireAdmin(request, OC);
+  if (!auth.ok) return auth.response;
+
+  const url = new URL(request.url);
+  const id = url.searchParams.get("id");
+  const mode = url.searchParams.get("mode");
+
+  let targetIds: string[] = [];
+  if (id) {
+    if (!/^jdg_[0-9a-f]{20}$/.test(id)) return errorResponse(422, "Invalid judge ID.");
+    targetIds = [id];
+  } else if (mode === "trial") {
+    const { rows } = await selectRows<{ id: string; name: string }>("judges", {
+      select: "id,name",
+    });
+    targetIds = rows.filter((r) => TRIAL_NAME_RE.test(r.name)).map((r) => r.id);
+  } else {
+    return errorResponse(422, "Pass ?id=jdg_... or ?mode=trial.");
+  }
+
+  for (const jid of targetIds) {
+    await deleteRows("score_sheets", { judge_id: `eq.${jid}` }).catch(() => {});
+    await deleteRows("judge_assignments", { judge_id: `eq.${jid}` }).catch(() => {});
+    await deleteRows("judge_conflicts", { judge_id: `eq.${jid}` }).catch(() => {});
+    await deleteRows("judges", { id: `eq.${jid}` });
+  }
+
+  await audit(auth.actor, "judges_removed", mode === "trial" ? "trial_bulk" : (id ?? ""), {
+    removedCount: targetIds.length,
+    ids: targetIds,
+  });
+
+  return okResponse({ removedCount: targetIds.length, removedIds: targetIds });
 });

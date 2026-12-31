@@ -6,12 +6,15 @@ import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { Button3D } from "../ui/Button3D";
 import { cn } from "../ui/cn";
+import { CommsAnnouncementsPanel } from "./CommsAnnouncementsPanel";
 import { JudgesAiPanel } from "./JudgesAiPanel";
 import { ManualRegistrationPanel } from "./ManualRegistrationPanel";
 import { MyraTrainingPanel } from "./MyraTrainingPanel";
 import { OperationsPanel } from "./OperationsPanel";
+import { ProblemsVaultPanel } from "./ProblemsVaultPanel";
 import { QueriesPanel } from "./QueriesPanel";
 import { RegistrationsPanel } from "./RegistrationsPanel";
+import { SubmissionsFoldersPanel } from "./SubmissionsFoldersPanel";
 import { WebsiteCmsPanel } from "./WebsiteCmsPanel";
 
 const TOKEN_STORAGE_KEY = "kosmodrome_admin_token";
@@ -20,6 +23,9 @@ const ACTOR_STORAGE_KEY = "kosmodrome_admin_actor";
 const TABS = [
   { id: "registrations", label: "Registrations & Payments" },
   { id: "manual", label: "Manual Registration" },
+  { id: "problems", label: "Encrypted Problems & Release" },
+  { id: "submissions", label: "Team Folders & Master Key" },
+  { id: "comms", label: "Broadcast & Announcements" },
   { id: "queries", label: "Queries & Replies" },
   { id: "myra", label: "Myra AI Training" },
   { id: "cms", label: "Website CMS" },
@@ -192,6 +198,9 @@ export function AdminPortalApp() {
       <div>
         {tab === "registrations" ? <RegistrationsPanel token={token} actor={actor} /> : null}
         {tab === "manual" ? <ManualRegistrationPanel token={token} actor={actor} /> : null}
+        {tab === "problems" ? <ProblemsVaultPanel token={token} actor={actor} /> : null}
+        {tab === "submissions" ? <SubmissionsFoldersPanel token={token} actor={actor} /> : null}
+        {tab === "comms" ? <CommsAnnouncementsPanel token={token} actor={actor} /> : null}
         {tab === "queries" ? <QueriesPanel token={token} actor={actor} /> : null}
         {tab === "myra" ? <MyraTrainingPanel token={token} actor={actor} /> : null}
         {tab === "cms" ? <WebsiteCmsPanel token={token} actor={actor} /> : null}

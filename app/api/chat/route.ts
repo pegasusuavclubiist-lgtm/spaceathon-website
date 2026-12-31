@@ -131,10 +131,12 @@ function scoreQaItem(rawQuery: string, queryTokens: string[], qa: MyraQaItem): n
   const aStems = uniqueStems(tokenize(qaAnswerLower));
   let score = 0;
 
+  // Direct substring match on trained question
   if (qLower.length >= 6 && (qaQuestionLower.includes(qLower) || qLower.includes(qaQuestionLower))) {
     score += 8;
   }
 
+  // Curated keywords (highest signal)
   for (const kw of qa.keywords ?? []) {
     const k = kw.trim().toLowerCase();
     if (!k) continue;
@@ -148,6 +150,7 @@ function scoreQaItem(rawQuery: string, queryTokens: string[], qa: MyraQaItem): n
     }
   }
 
+  // Token + stem overlap with question and answer
   let questionHits = 0;
   for (const tok of queryTokens) {
     const tStem = stem(tok);
@@ -159,6 +162,7 @@ function scoreQaItem(rawQuery: string, queryTokens: string[], qa: MyraQaItem): n
     }
   }
 
+  // Bonus when most of the user's words appear in the trained question
   if (queryTokens.length > 0 && questionHits / queryTokens.length >= 0.6) {
     score += 3.5;
   }
@@ -196,6 +200,7 @@ function localGroundedReply(query: string, c: SiteContentBundle): GroundedMatch 
   const g = c.general;
   const tokens = tokenize(q);
 
+  // Greeting shortcut
   if (/^(hi|hello|hey|namaste|yo|good\s+(morning|afternoon|evening)|hola)\b[!.? ]*$/.test(q)) {
     return {
       reply: `Hey! I'm Myra, your ${g.name} AI Assistant. Ask me anything about event dates (${g.eventDatesLabel}), registration fees (₹${g.feeIist} IISTians / ₹${g.feeOutsider} outsiders), tracks, checkpoints, AI rules, prizes, or how to contact the OC!`,
@@ -207,6 +212,7 @@ function localGroundedReply(query: string, c: SiteContentBundle): GroundedMatch 
     };
   }
 
+  // 1. Score against Admin-editable Myra Training Q&A pairs first (highest priority)
   const qaPairs = c.myraTraining?.qaPairs ?? [];
   let bestQa: { item: MyraQaItem; score: number } | null = null;
   for (const item of qaPairs) {
@@ -216,8 +222,10 @@ function localGroundedReply(query: string, c: SiteContentBundle): GroundedMatch 
     }
   }
 
+  // 2. Score against Admin Custom Training Notes
   const bestNote = scoreCustomNotes(tokens, c.myraTraining?.customNotes ?? "");
 
+  // 3. Score against static FAQ items (lower weight so Admin training always wins ties/overlaps)
   let bestFaq: { question: string; answer: string; score: number } | null = null;
   for (const grp of c.faqGroups) {
     for (const item of grp.items) {
@@ -236,6 +244,7 @@ function localGroundedReply(query: string, c: SiteContentBundle): GroundedMatch 
     }
   }
 
+  // Prefer Admin-trained Q&As whenever they have a solid match
   if (bestQa && bestQa.score >= 2.0 && (!bestNote || bestQa.score >= bestNote.score)) {
     const links: Array<{ label: string; href: string }> = [];
     if (bestQa.item.linkHref && bestQa.item.linkLabel) {
@@ -264,6 +273,7 @@ function localGroundedReply(query: string, c: SiteContentBundle): GroundedMatch 
     };
   }
 
+  // 4. Fallback when nothing matched — direct to /contact (Admin Queries Desk)
   return {
     reply: `I don't have an exact answer for that in my current briefing yet, but I can help with ${g.name} (${g.eventDatesLabel}) fees (₹${g.feeIist} IISTians / ₹${g.feeOutsider} outsiders), tracks, checkpoints, AI rules, submissions, prizes, or IIST. For team-specific or custom queries, drop a message on /contact and our Organising Committee will reply to you directly!`,
     links: [

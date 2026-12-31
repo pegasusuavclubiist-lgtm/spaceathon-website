@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { AnnouncementBoard } from "@/app/components/sections/AnnouncementBoard";
 import { FaqList } from "@/app/components/sections/FaqList";
 import { Hero } from "@/app/components/sections/Hero";
 import { MiniTimeline } from "@/app/components/sections/MiniTimeline";
@@ -141,6 +142,8 @@ export default async function HomePage() {
           <p className="sr-only">{trackThemesNote}</p>
         </div>
       </section>
+
+      <AnnouncementBoard announcements={content.announcements} />
 
       <section
         className={pageContainer}

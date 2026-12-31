@@ -1,10 +1,12 @@
 /**
  * Participant (portal) authentication: every verified member has a personal
  * key, `Authorization: Bearer kmp_…`, issued when the OC verifies the team.
- * Only the SHA-256 of the key is stored. Failed attempts are rate limited.
+ * Only the SHA-256 of the key is stored. Also supports OC Master Key tokens
+ * (`ocm_…`) minted from `/admin` so the OC can inspect any team's portal.
  */
 
 import { clientIpHash, errorResponse, tooManyRequests } from "./http";
+import { verifyOcMasterToken } from "./oc-master";
 import { rateLimit } from "./rate-limit";
 import { sha256Hex } from "./security";
 import { selectRows } from "./supabase";
@@ -17,6 +19,7 @@ export interface PortalMember {
   pledgeSignedAt: string | null;
   finalDeclarationSignedAt: string | null;
   isLeader: boolean;
+  ocMasterAccess?: boolean;
   team: {
     id: string;
     code: string;
@@ -24,6 +27,7 @@ export interface PortalMember {
     track: Track;
     graceGranted: boolean;
     repoUrl: string | null;
+    allottedProblemGroup?: string | null;
     members: { position: number; pledged: boolean; finalSigned: boolean }[];
   };
 }
@@ -48,14 +52,30 @@ interface Row {
     disqualified: boolean;
     grace_granted: boolean;
     repo_url: string | null;
+    allotted_problem_group?: string | null;
     team_members: { position: number; pledge_signed_at: string | null; final_declaration_signed_at: string | null }[];
   };
 }
 
-const SELECT =
+const SELECT_WITH_ALLOT =
+  "position,full_name,email_key,pledge_signed_at,final_declaration_signed_at," +
+  "teams!inner(id,team_code,team_name,track,leader_email,verification_status,disqualified,grace_granted,repo_url,allotted_problem_group," +
+  "team_members(position,pledge_signed_at,final_declaration_signed_at))";
+
+const SELECT_BASE =
   "position,full_name,email_key,pledge_signed_at,final_declaration_signed_at," +
   "teams!inner(id,team_code,team_name,track,leader_email,verification_status,disqualified,grace_granted,repo_url," +
   "team_members(position,pledge_signed_at,final_declaration_signed_at))";
+
+async function queryMember(filter: Record<string, string>): Promise<Row | null> {
+  try {
+    const { rows } = await selectRows<Row>("team_members", { select: SELECT_WITH_ALLOT, ...filter });
+    return rows[0] ?? null;
+  } catch {
+    const { rows } = await selectRows<Row>("team_members", { select: SELECT_BASE, ...filter });
+    return rows[0] ?? null;
+  }
+}
 
 export async function requireMember(
   request: Request,
@@ -70,13 +90,45 @@ export async function requireMember(
     return { ok: false, response: errorResponse(401, "Your portal key is not valid.") };
   };
 
+  // OC Master Key path (`ocm_…`)
+  const master = verifyOcMasterToken(token, "team");
+  if (master) {
+    const row = await queryMember({ team_id: `eq.${master.targetId}`, order: "position.asc", limit: "1" });
+    if (!row) return { ok: false, response: errorResponse(404, "Target team not found.") };
+    const team = row.teams;
+    return {
+      ok: true,
+      member: {
+        position: row.position,
+        fullName: `${row.full_name} [OC Master: ${master.actor}]`,
+        email: row.email_key,
+        pledgeSignedAt: row.pledge_signed_at ?? new Date().toISOString(),
+        finalDeclarationSignedAt: row.final_declaration_signed_at,
+        isLeader: true,
+        ocMasterAccess: true,
+        team: {
+          id: team.id,
+          code: team.team_code ?? team.id,
+          name: team.team_name,
+          track: team.track,
+          graceGranted: team.grace_granted,
+          repoUrl: team.repo_url,
+          allottedProblemGroup: team.allotted_problem_group ?? null,
+          members: team.team_members
+            .map((m) => ({
+              position: m.position,
+              pledged: Boolean(m.pledge_signed_at),
+              finalSigned: Boolean(m.final_declaration_signed_at),
+            }))
+            .sort((a, b) => a.position - b.position),
+        },
+      },
+    };
+  }
+
   if (!/^kmp_[\w-]{20,80}$/.test(token)) return fail();
 
-  const { rows } = await selectRows<Row>("team_members", {
-    select: SELECT,
-    portal_token_hash: `eq.${sha256Hex(token)}`,
-  });
-  const row = rows[0];
+  const row = await queryMember({ portal_token_hash: `eq.${sha256Hex(token)}` });
   if (!row) return fail();
 
   const team = row.teams;
@@ -108,6 +160,7 @@ export async function requireMember(
         track: team.track,
         graceGranted: team.grace_granted,
         repoUrl: team.repo_url,
+        allottedProblemGroup: team.allotted_problem_group ?? null,
         members: team.team_members
           .map((m) => ({
             position: m.position,
@@ -119,6 +172,3 @@ export async function requireMember(
     },
   };
 }
-
-/** Same hash used when issuing keys, exported for the activation code and tests. */
-export const hashPortalKey = (token: string) => sha256Hex(token);

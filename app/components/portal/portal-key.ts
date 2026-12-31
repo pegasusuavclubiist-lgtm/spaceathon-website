@@ -1,8 +1,8 @@
 /**
  * The member's personal portal key lives in sessionStorage only (cleared when
- * the tab closes) and is read through useSyncExternalStore. The emailed link
- * carries it in the URL fragment, which is never sent to the server; it is
- * moved into storage and removed from the address bar on first load.
+ * the tab closes) and is read through useSyncExternalStore. Supports both
+ * participant keys (`kmp_…`) and OC Master Key tokens (`ocm_…`) minted from
+ * `/admin`.
  */
 
 const STORE = "kosmodrome:portal-key";
@@ -33,12 +33,14 @@ export function writeKey(key: string | null) {
   listeners.forEach((listener) => listener());
 }
 
-export const KEY_PATTERN = /^kmp_[\w-]{20,80}$/;
+export const KEY_PATTERN = /^(kmp_[\w-]{20,80}|ocm_[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/;
 
-/** Pull `#key=kmp_…` out of the address bar, store it, and clean the URL. */
+/** Pull `#key=kmp_…` or `#key=ocm_…` out of the address bar, store it, and clean the URL. */
 export function captureKeyFromHash() {
-  const match = /[#&]key=(kmp_[\w-]{20,80})/.exec(window.location.hash);
+  const match = /[#&]key=([^&]+)/.exec(window.location.hash);
   if (!match) return;
-  writeKey(match[1]);
+  const decoded = decodeURIComponent(match[1]);
+  if (!KEY_PATTERN.test(decoded)) return;
+  writeKey(decoded);
   window.history.replaceState(null, "", window.location.pathname + window.location.search);
 }

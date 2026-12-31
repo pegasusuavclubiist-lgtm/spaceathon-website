@@ -11,7 +11,7 @@ import { Callout } from "../ui/Callout";
 import { cn } from "../ui/cn";
 
 const SESSION_KEY = "kosmodrome_judge_key";
-const KEY_PATTERN = /^kmj_[\w-]{20,80}$/;
+const KEY_PATTERN = /^(kmj_[\w-]{20,80}|ocm_[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/;
 
 interface JudgeAssignment {
   teamCode: string;

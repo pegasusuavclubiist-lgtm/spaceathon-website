@@ -174,6 +174,55 @@ export function JudgesAiPanel({
 
   const origin = typeof window !== "undefined" ? window.location.origin : "";
 
+  async function removeJudge(judgeId: string, judgeName: string) {
+    if (!window.confirm(`Remove judge "${judgeName}" and clear their assignments & score sheets?`)) return;
+    const res = await adminRequest<{ removedCount: number }>(
+      token,
+      actor,
+      "DELETE",
+      `/api/admin/judges?id=${encodeURIComponent(judgeId)}`,
+    );
+    if (!res.ok) {
+      toast({ title: "Remove failed", body: res.message, tone: "warning" });
+      return;
+    }
+    toast({ title: `Removed judge ${judgeName}`, tone: "success" });
+    await loadAll();
+  }
+
+  async function removeTrialJudges() {
+    if (!window.confirm("Remove all trial/test/demo judges and their assignments & score sheets?")) return;
+    const res = await adminRequest<{ removedCount: number }>(
+      token,
+      actor,
+      "DELETE",
+      "/api/admin/judges?mode=trial",
+    );
+    if (!res.ok) {
+      toast({ title: "Remove trial judges failed", body: res.message, tone: "warning" });
+      return;
+    }
+    toast({
+      title: res.data.removedCount > 0 ? `Removed ${res.data.removedCount} trial judge(s)` : "No trial judges matched",
+      body: res.data.removedCount === 0 ? "You can also remove any individual judge using the Remove button on their row." : undefined,
+      tone: res.data.removedCount > 0 ? "success" : "primary",
+    });
+    await loadAll();
+  }
+
+  async function openJudgePortalAsOc(judgeId: string, judgeName: string) {
+    const res = await adminRequest<{ url: string }>(token, actor, "POST", "/api/admin/master-access", {
+      targetType: "judge",
+      targetId: judgeId,
+    });
+    if (!res.ok) {
+      toast({ title: "OC Master Access failed", body: res.message, tone: "warning" });
+      return;
+    }
+    toast({ title: `Opening ${judgeName}'s Judging Portal (OC Master Key)`, tone: "success" });
+    window.open(res.data.url, "_blank", "noopener,noreferrer");
+  }
+
   return (
     <div className="space-y-8">
       {/* Judges Management */}
@@ -280,29 +329,60 @@ export function JudgesAiPanel({
         </form>
 
         {!loading && judges.length > 0 ? (
-          <div className="overflow-x-auto rounded-lg border border-border bg-background">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-border font-mono uppercase tracking-[0.12em] text-muted">
-                <tr>
-                  <th className="px-3 py-2">Name</th>
-                  <th className="px-3 py-2">Role</th>
-                  <th className="px-3 py-2">Tracks</th>
-                  <th className="px-3 py-2">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {judges.map((j) => (
-                  <tr key={j.id}>
-                    <td className="px-3 py-2 font-medium text-foreground">{j.name}</td>
-                    <td className="px-3 py-2 font-mono text-primary">{j.role}</td>
-                    <td className="px-3 py-2 text-muted">{j.tracks.join(", ") || "Finals"}</td>
-                    <td className="px-3 py-2">
-                      <Badge tone={j.active ? "success" : "neutral"}>{j.active ? "Active" : "Inactive"}</Badge>
-                    </td>
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs text-muted">
+                Judges only see teams explicitly assigned to them. Use OC Master Key to inspect any judge&apos;s exact portal.
+              </p>
+              <Button type="button" size="sm" variant="secondary" onClick={() => void removeTrialJudges()}>
+                Remove Trial Judges
+              </Button>
+            </div>
+            <div className="overflow-x-auto rounded-lg border border-border bg-background">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-border font-mono uppercase tracking-[0.12em] text-muted">
+                  <tr>
+                    <th className="px-3 py-2">Name</th>
+                    <th className="px-3 py-2">Role</th>
+                    <th className="px-3 py-2">Tracks</th>
+                    <th className="px-3 py-2">Status</th>
+                    <th className="px-3 py-2 text-right">Actions</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {judges.map((j) => (
+                    <tr key={j.id}>
+                      <td className="px-3 py-2 font-medium text-foreground">{j.name}</td>
+                      <td className="px-3 py-2 font-mono text-primary">{j.role}</td>
+                      <td className="px-3 py-2 text-muted">{j.tracks.join(", ") || "Finals"}</td>
+                      <td className="px-3 py-2">
+                        <Badge tone={j.active ? "success" : "neutral"}>{j.active ? "Active" : "Inactive"}</Badge>
+                      </td>
+                      <td className="px-3 py-2 text-right">
+                        <div className="inline-flex items-center gap-2">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => void openJudgePortalAsOc(j.id, j.name)}
+                          >
+                            Open Portal (OC)
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => void removeJudge(j.id, j.name)}
+                          >
+                            Remove
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         ) : null}
       </section>

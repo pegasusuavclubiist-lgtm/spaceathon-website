@@ -41,6 +41,25 @@ export interface MyraTrainingConfig {
   qaPairs: MyraQaItem[];
 }
 
+export interface AnnouncementItem {
+  id: string;
+  title: string;
+  body: string;
+  date: string;
+  category: "mission" | "deadline" | "update" | "urgent";
+  pinned?: boolean;
+  linkLabel?: string | null;
+  linkHref?: string | null;
+}
+
+export interface ProblemReleaseConfig {
+  released: boolean;
+  releasedAt: string | null;
+  releasedBy: string | null;
+  syncWithClock: boolean;
+  releaseNote: string;
+}
+
 export interface SiteGeneralSettings {
   name: string;
   displayName: string;
@@ -116,6 +135,8 @@ export interface SiteContentBundle {
   contactChannels: ContactChannel[];
   ocContactNotes: Array<{ title: string; body: string }>;
   myraTraining: MyraTrainingConfig;
+  announcements: AnnouncementItem[];
+  problemRelease: ProblemReleaseConfig;
 }
 
 export type SiteContentSectionKey = keyof SiteContentBundle;
@@ -154,4 +175,6 @@ export const SITE_CONTENT_SECTIONS: readonly SiteContentSectionKey[] = [
   "contactChannels",
   "ocContactNotes",
   "myraTraining",
+  "announcements",
+  "problemRelease",
 ] as const;

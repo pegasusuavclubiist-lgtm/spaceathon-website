@@ -12,7 +12,7 @@ export function SponsorsStrip() {
   const { sponsors } = useSiteContent();
   const named = sponsors
     .filter((s) => s.name && s.name !== TBA)
-    .map((s) => s.name);
+    .map((s) => `${s.name} (${s.tier})`);
 
   return (
     <section
@@ -25,10 +25,10 @@ export function SponsorsStrip() {
           <SectionHeading
             id="sponsors-heading"
             eyebrow="Support"
-            title="Sponsors"
+            title="Sponsors & Partners"
             description={
               named.length > 0
-                ? `Official space partner: ${named.join(", ")}. More partners: ${TBA}.`
+                ? `${named.join(" · ")}.`
                 : `Partners: ${TBA}.`
             }
           />
@@ -39,6 +39,12 @@ export function SponsorsStrip() {
         <SpotlightGroup className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-4">
           {sponsors.map((sponsor) => {
             const isTba = !sponsor.logoUrl && (!sponsor.name || sponsor.name === TBA);
+            const href =
+              sponsor.id === "aerovity-advanced-systems" ||
+              sponsor.name.toLowerCase().includes("aerovity")
+                ? "/sponsors/aerovity"
+                : "/sponsors";
+
             const inner = sponsor.logoUrl ? (
               <>
                 <span className="inline-flex items-center justify-center rounded-md bg-white px-2.5 py-1.5">
@@ -76,7 +82,7 @@ export function SponsorsStrip() {
               >
                 {!isTba ? (
                   <Link
-                    href="/sponsors"
+                    href={href}
                     className="flex flex-col items-center justify-center gap-2"
                   >
                     {inner}
