@@ -6,7 +6,7 @@ import { audit } from "@/lib/audit";
 import { getConfig } from "@/lib/config";
 import { errorResponse, okResponse, readJson } from "@/lib/http";
 import { appendLedger } from "@/lib/ledger";
-import { mailConfigured, sendMail } from "@/lib/mailer";
+import { mailConfigured, sendMailBatch, type MailMessage } from "@/lib/mailer";
 import { route } from "@/lib/route";
 import { getLiveSiteContent } from "@/lib/site-content";
 import { selectRows, updateRows, upsertRow } from "@/lib/supabase";
@@ -161,7 +161,7 @@ export const GET = route("admin-problems-release-get", async (request) => {
  * Actions:
  *  - "allot": randomly allot active problem groups to verified teams per track
  *  - "release": release problem statements (auto-allotting any unassigned teams
- *               and optionally emailing every verified team)
+ *               and optionally emailing every verified team via Resend Batch API)
  *  - "hide": re-seal/hide problem statements from the Team Portal
  *  - "toggle_clock_sync": toggle whether T0 kickoff clock must also be reached
  */
@@ -258,11 +258,13 @@ export const POST = route("admin-problems-release-post", async (request) => {
     if (shouldNotify && mailConfigured()) {
       const siteUrl = getConfig().siteUrl || "https://kosmodrome.dhanakiist.org";
       const sentSet = new Set<string>();
+      const batchMessages: MailMessage[] = [];
+
       for (const team of teams) {
         const recipients = new Set<string>();
-        if (team.leader_email) recipients.add(team.leader_email.toLowerCase());
+        if (team.leader_email) recipients.add(team.leader_email.trim().toLowerCase());
         for (const m of team.team_members ?? []) {
-          if (m.email_key) recipients.add(m.email_key.toLowerCase());
+          if (m.email_key) recipients.add(m.email_key.trim().toLowerCase());
         }
         const groupLabel = team.allotted_problem_group
           ? `Assigned Problem Set: ${team.allotted_problem_group}\n`
@@ -283,13 +285,15 @@ export const POST = route("admin-problems-release-post", async (request) => {
           `Organising Committee — Kosmodrome 2027 | Dhanak 2K27, IIST`;
 
         for (const email of recipients) {
-          if (sentSet.has(email)) continue;
+          if (!email || sentSet.has(email)) continue;
           sentSet.add(email);
-          const ok = await sendMail(email, subject, bodyText);
-          if (ok) emailsSent += 1;
-          else emailsFailed += 1;
+          batchMessages.push({ to: email, subject, text: bodyText });
         }
       }
+
+      const batchRes = await sendMailBatch(batchMessages);
+      emailsSent = batchRes.sent;
+      emailsFailed = batchRes.failed;
     }
 
     return okResponse({

@@ -21,8 +21,11 @@ interface TeamFolder {
     position: number;
     fullName: string;
     email: string;
+    isLeader?: boolean;
     pledged: boolean;
+    pledgeSignedAt?: string | null;
     finalDeclared: boolean;
+    finalDeclarationSignedAt?: string | null;
   }>;
   checkpoints: Array<{
     number: number;
@@ -63,11 +66,27 @@ function formatBytes(n: number): string {
   return `${(n / (1024 * 1024)).toFixed(2)} MB`;
 }
 
+function formatSignedTime(iso: string | null | undefined): string {
+  if (!iso) return "";
+  try {
+    return new Date(iso).toLocaleString("en-IN", {
+      day: "2-digit",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: true,
+    });
+  } catch {
+    return iso;
+  }
+}
+
 export function SubmissionsFoldersPanel({ token, actor }: { token: string; actor: string }) {
   const { toast } = useToast();
   const [folders, setFolders] = useState<TeamFolder[]>([]);
   const [loading, setLoading] = useState(true);
   const [trackFilter, setTrackFilter] = useState<string>("all");
+  const [declarationFilter, setDeclarationFilter] = useState<string>("all");
   const [search, setSearch] = useState("");
   const [openIds, setOpenIds] = useState<Record<string, boolean>>({});
   const [openingMaster, setOpeningMaster] = useState<string | null>(null);
@@ -106,12 +125,27 @@ export function SubmissionsFoldersPanel({ token, actor }: { token: string; actor
   }
 
   const filtered = folders.filter((f) => {
+    const totalMembers = f.members.length;
+    const pledgedCount = f.members.filter((m) => m.pledged).length;
+    const finalCount = f.members.filter((m) => m.finalDeclared).length;
+
+    if (declarationFilter === "all_pledged" && (totalMembers === 0 || pledgedCount < totalMembers)) {
+      return false;
+    }
+    if (declarationFilter === "pledge_pending" && totalMembers > 0 && pledgedCount === totalMembers) {
+      return false;
+    }
+    if (declarationFilter === "all_final" && (totalMembers === 0 || finalCount < totalMembers)) {
+      return false;
+    }
+
     if (!search.trim()) return true;
     const q = search.toLowerCase();
     return (
       f.teamCode.toLowerCase().includes(q) ||
       f.teamName.toLowerCase().includes(q) ||
       f.leaderEmail.toLowerCase().includes(q) ||
+      f.members.some((m) => m.fullName.toLowerCase().includes(q) || m.email.toLowerCase().includes(q)) ||
       (f.allottedProblemGroup ?? "").toLowerCase().includes(q)
     );
   });
@@ -126,8 +160,8 @@ export function SubmissionsFoldersPanel({ token, actor }: { token: string; actor
               Individual Team Submission Folders ({filtered.length})
             </h2>
             <p className="mt-1 text-sm text-muted">
-              Inspect every verified team like an individual folder — checkpoints, repository, deliverables,
-              AI-usage telemetry, assigned judges, and 1-click OC Master Key entry into any team or judge portal.
+              Click any team folder to inspect member-by-member declaration signatures (Pre-T0 Pledge &amp; Final Declaration),
+              checkpoints, repository, deliverables, AI telemetry, assigned judges, and 1-click OC Master Key entry.
             </p>
           </div>
           <Button type="button" size="sm" variant="secondary" onClick={() => void load()} disabled={loading}>
@@ -140,7 +174,7 @@ export function SubmissionsFoldersPanel({ token, actor }: { token: string; actor
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by team code, name, email, or problem set…"
+            placeholder="Search by team code, name, member, email, or problem set…"
             className="min-w-[240px] flex-1 rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground"
           />
           <select
@@ -151,6 +185,16 @@ export function SubmissionsFoldersPanel({ token, actor }: { token: string; actor
             <option value="all">All Tracks</option>
             <option value="Beginner">Beginner Track</option>
             <option value="Advanced">Advanced Track</option>
+          </select>
+          <select
+            value={declarationFilter}
+            onChange={(e) => setDeclarationFilter(e.target.value)}
+            className="rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground"
+          >
+            <option value="all">All Declaration Statuses</option>
+            <option value="all_pledged">All Members Pledged ✓</option>
+            <option value="pledge_pending">Pledge Pending</option>
+            <option value="all_final">All Final Declared ✓</option>
           </select>
         </div>
       </div>
@@ -163,6 +207,12 @@ export function SubmissionsFoldersPanel({ token, actor }: { token: string; actor
         <div className="space-y-3">
           {filtered.map((folder) => {
             const isOpen = Boolean(openIds[folder.id]);
+            const totalMembers = folder.members.length;
+            const pledgedCount = folder.members.filter((m) => m.pledged).length;
+            const finalCount = folder.members.filter((m) => m.finalDeclared).length;
+            const allPledged = totalMembers > 0 && pledgedCount === totalMembers;
+            const allFinal = totalMembers > 0 && finalCount === totalMembers;
+
             return (
               <div key={folder.id} className="rounded-xl border border-border bg-surface overflow-hidden">
                 <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
@@ -178,6 +228,14 @@ export function SubmissionsFoldersPanel({ token, actor }: { token: string; actor
                     <Badge tone="primary">{folder.track}</Badge>
                     {folder.allottedProblemGroup ? (
                       <Badge tone="accent">{folder.allottedProblemGroup}</Badge>
+                    ) : null}
+                    <Badge tone={allPledged ? "success" : pledgedCount > 0 ? "warning" : "neutral"}>
+                      Pledge {pledgedCount}/{totalMembers}
+                    </Badge>
+                    {finalCount > 0 ? (
+                      <Badge tone={allFinal ? "success" : "warning"}>
+                        Final {finalCount}/{totalMembers}
+                      </Badge>
                     ) : null}
                     <Badge tone={folder.files.length > 0 ? "success" : "neutral"}>
                       {folder.files.length} {folder.files.length === 1 ? "File" : "Files"}
@@ -205,7 +263,83 @@ export function SubmissionsFoldersPanel({ token, actor }: { token: string; actor
 
                 {isOpen ? (
                   <div className="border-t border-border bg-background/50 p-4 sm:p-5 space-y-4">
-                    <div className="grid gap-3 sm:grid-cols-3 text-xs">
+                    {/* Dedicated Member Declaration Tracker */}
+                    <div className="rounded-lg border border-border bg-surface p-3.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="font-mono text-[0.65rem] uppercase tracking-[0.14em] text-muted">
+                          Member Declarations ({pledgedCount}/{totalMembers} Pledged · {finalCount}/{totalMembers} Final Signed)
+                        </p>
+                        <div className="flex items-center gap-1.5">
+                          <Badge tone={allPledged ? "success" : "warning"}>
+                            {allPledged ? "All Pledged ✓" : `${totalMembers - pledgedCount} Pledge Pending`}
+                          </Badge>
+                          <Badge tone={allFinal ? "success" : "neutral"}>
+                            {allFinal ? "All Final Signed ✓" : `${totalMembers - finalCount} Final Pending`}
+                          </Badge>
+                        </div>
+                      </div>
+
+                      {folder.members.length === 0 ? (
+                        <p className="mt-2 text-xs text-muted">No team members recorded.</p>
+                      ) : (
+                        <div className="mt-2.5 overflow-x-auto">
+                          <table className="w-full text-left text-xs">
+                            <thead>
+                              <tr className="border-b border-border text-[0.65rem] font-mono uppercase text-muted">
+                                <th className="py-1.5 pr-3">#</th>
+                                <th className="py-1.5 pr-3">Member</th>
+                                <th className="py-1.5 pr-3">Integrity Pledge (Pre-T0)</th>
+                                <th className="py-1.5">Final Declaration</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-border/60">
+                              {folder.members.map((m) => (
+                                <tr key={m.position}>
+                                  <td className="py-2 pr-3 font-mono text-muted">{m.position}</td>
+                                  <td className="py-2 pr-3">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <span className="font-medium text-foreground">{m.fullName}</span>
+                                      {m.isLeader ? <Badge tone="accent">Leader</Badge> : null}
+                                    </div>
+                                    <div className="font-mono text-[0.68rem] text-muted">{m.email}</div>
+                                  </td>
+                                  <td className="py-2 pr-3">
+                                    {m.pledged ? (
+                                      <div className="flex flex-wrap items-center gap-1.5">
+                                        <Badge tone="success">Signed ✓</Badge>
+                                        {m.pledgeSignedAt ? (
+                                          <span className="font-mono text-[0.65rem] text-muted">
+                                            {formatSignedTime(m.pledgeSignedAt)}
+                                          </span>
+                                        ) : null}
+                                      </div>
+                                    ) : (
+                                      <Badge tone="danger">Not Signed</Badge>
+                                    )}
+                                  </td>
+                                  <td className="py-2">
+                                    {m.finalDeclared ? (
+                                      <div className="flex flex-wrap items-center gap-1.5">
+                                        <Badge tone="success">Signed ✓</Badge>
+                                        {m.finalDeclarationSignedAt ? (
+                                          <span className="font-mono text-[0.65rem] text-muted">
+                                            {formatSignedTime(m.finalDeclarationSignedAt)}
+                                          </span>
+                                        ) : null}
+                                      </div>
+                                    ) : (
+                                      <Badge tone="neutral">Pending</Badge>
+                                    )}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="grid gap-3 sm:grid-cols-2 text-xs">
                       <div className="rounded-lg border border-border bg-surface p-3">
                         <p className="font-mono text-[0.65rem] uppercase text-muted">Repository &amp; Problem</p>
                         <p className="mt-1 text-foreground">
@@ -226,18 +360,6 @@ export function SubmissionsFoldersPanel({ token, actor }: { token: string; actor
                         <p className="mt-1 text-muted">
                           Problem downloads: <strong className="text-foreground">{folder.problemDownloads}</strong>
                         </p>
-                      </div>
-
-                      <div className="rounded-lg border border-border bg-surface p-3">
-                        <p className="font-mono text-[0.65rem] uppercase text-muted">Members &amp; Declarations</p>
-                        <ul className="mt-1 space-y-1">
-                          {folder.members.map((m) => (
-                            <li key={m.position} className="text-foreground">
-                              {m.fullName} — {m.pledged ? "Pledged ✓" : "No pledge"} ·{" "}
-                              {m.finalDeclared ? "Final ✓" : "Final pending"}
-                            </li>
-                          ))}
-                        </ul>
                       </div>
 
                       <div className="rounded-lg border border-border bg-surface p-3">

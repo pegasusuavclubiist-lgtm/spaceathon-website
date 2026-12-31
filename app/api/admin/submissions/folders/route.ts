@@ -71,9 +71,9 @@ interface DownloadRow {
 /**
  * GET /api/admin/submissions/folders?track=
  * Returns every verified team as an individual submission folder containing
- * their allotted problem set, repo link, checkpoints, uploaded deliverables
- * (with fresh 10-min signed download URLs), AI usage report, assigned judges,
- * and scores.
+ * their allotted problem set, repo link, member declaration statuses +
+ * timestamps, checkpoints, uploaded deliverables (with fresh 10-min signed
+ * download URLs), AI usage report, assigned judges, and scores.
  */
 export const GET = route("admin-submissions-folders", async (request) => {
   const auth = await requireAdmin(request, JUDGING);
@@ -223,8 +223,11 @@ export const GET = route("admin-submissions-folders", async (request) => {
           position: m.position,
           fullName: m.full_name,
           email: m.email_key,
+          isLeader: m.position === 1 || m.email_key.trim().toLowerCase() === t.leader_email.trim().toLowerCase(),
           pledged: Boolean(m.pledge_signed_at),
+          pledgeSignedAt: m.pledge_signed_at,
           finalDeclared: Boolean(m.final_declaration_signed_at),
+          finalDeclarationSignedAt: m.final_declaration_signed_at,
         })),
         checkpoints: (cpByTeam.get(t.id) ?? []).sort((a, b) => a.number - b.number),
         files,

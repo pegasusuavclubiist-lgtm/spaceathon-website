@@ -18,6 +18,14 @@ export function CommsAnnouncementsPanel({ token, actor }: { token: string; actor
   const [mailReady, setMailReady] = useState<boolean>(true);
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");
+  const [excludeText, setExcludeText] = useState("");
+  const [lastResult, setLastResult] = useState<{
+    sent: number;
+    failed: number;
+    totalRecipients: number;
+    skippedCount?: number;
+    errorHint?: string | null;
+  } | null>(null);
   const [sending, setSending] = useState(false);
 
   // Home page announcements state
@@ -69,34 +77,50 @@ export function CommsAnnouncementsPanel({ token, actor }: { token: string; actor
       toast({ title: "Enter both subject and message", tone: "warning" });
       return;
     }
+    const excludeEmails = excludeText
+      .split(/[\s,;]+/)
+      .map((s) => s.trim().toLowerCase())
+      .filter((s) => s.includes("@"));
+
     if (
       !window.confirm(
-        `Send this email to ${recipientCount ?? "all matching"} participant(s) (${audience}${leadersOnly ? ", leaders only" : ""})?`,
+        `Send this email to ${recipientCount ?? "all matching"} participant(s) (${audience}${leadersOnly ? ", leaders only" : ""}${excludeEmails.length ? `, excluding ${excludeEmails.length} email(s)` : ""})?`,
       )
     ) {
       return;
     }
 
     setSending(true);
-    const res = await adminRequest<{ totalRecipients: number; sent: number; failed: number }>(
-      token,
-      actor,
-      "POST",
-      "/api/admin/broadcast",
-      { audience, leadersOnly, subject: subject.trim(), message: message.trim() },
-    );
+    setLastResult(null);
+    const res = await adminRequest<{
+      totalRecipients: number;
+      sent: number;
+      failed: number;
+      skippedCount?: number;
+      errorHint?: string | null;
+    }>(token, actor, "POST", "/api/admin/broadcast", {
+      audience,
+      leadersOnly,
+      subject: subject.trim(),
+      message: message.trim(),
+      excludeEmails,
+    });
     setSending(false);
     if (!res.ok) {
       toast({ title: "Broadcast failed", description: res.message, tone: "warning" });
       return;
     }
+    setLastResult(res.data);
     toast({
-      title: "Broadcast email sent!",
-      description: `Delivered to ${res.data.sent}/${res.data.totalRecipients} recipient(s)${res.data.failed ? ` (${res.data.failed} failed)` : ""}.`,
-      tone: "success",
+      title: res.data.failed ? "Broadcast finished with warnings" : "Broadcast email sent!",
+      description: `Delivered to ${res.data.sent}/${res.data.totalRecipients} recipient(s)${res.data.failed ? ` (${res.data.failed} failed${res.data.errorHint ? `: ${res.data.errorHint}` : ""})` : ""}.`,
+      tone: res.data.failed ? "warning" : "success",
     });
-    setSubject("");
-    setMessage("");
+    if (res.data.failed === 0) {
+      setSubject("");
+      setMessage("");
+      setExcludeText("");
+    }
   }
 
   async function persistAnnouncements(next: AnnouncementItem[]) {
@@ -154,7 +178,7 @@ export function CommsAnnouncementsPanel({ token, actor }: { token: string; actor
               Broadcast Email to All Participants
             </h2>
             <p className="mt-1 text-sm text-muted">
-              Send an official announcement email to every registered or verified participant in one click.
+              Send an official announcement email to every registered or verified participant in one click (uses Resend Batch API).
             </p>
           </div>
           <Badge tone={mailReady ? "success" : "warning"}>
@@ -209,6 +233,38 @@ export function CommsAnnouncementsPanel({ token, actor }: { token: string; actor
             className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground"
           />
         </div>
+
+        <div>
+          <label className="block text-xs font-medium text-foreground">
+            Exclude Emails (optional — comma or newline separated, e.g. already-sent addresses)
+          </label>
+          <textarea
+            rows={2}
+            value={excludeText}
+            onChange={(e) => setExcludeText(e.target.value)}
+            placeholder="Leave blank to send to everyone, or paste emails to skip…"
+            className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-xs font-mono text-foreground"
+          />
+        </div>
+
+        {lastResult ? (
+          <div
+            className={`rounded-lg border px-3.5 py-2.5 text-xs ${
+              lastResult.failed
+                ? "border-amber-500/40 bg-amber-500/10 text-foreground"
+                : "border-emerald-500/40 bg-emerald-500/10 text-foreground"
+            }`}
+          >
+            <p className="font-medium">
+              Sent: {lastResult.sent} / {lastResult.totalRecipients}
+              {lastResult.failed ? ` · Failed: ${lastResult.failed}` : ""}
+              {lastResult.skippedCount ? ` · Skipped: ${lastResult.skippedCount}` : ""}
+            </p>
+            {lastResult.errorHint ? (
+              <p className="mt-1 font-mono text-[0.7rem] text-muted">Provider detail: {lastResult.errorHint}</p>
+            ) : null}
+          </div>
+        ) : null}
 
         <Button3D type="submit" size="sm" disabled={sending || !mailReady}>
           {sending ? "Sending Broadcast…" : `Send Email to ${recipientCount ?? 0} Participant(s)`}

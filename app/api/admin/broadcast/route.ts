@@ -2,7 +2,7 @@ import { requireAdmin } from "@/lib/admin";
 import { OC } from "@/lib/admin-routes";
 import { audit } from "@/lib/audit";
 import { errorResponse, okResponse, readJson } from "@/lib/http";
-import { mailConfigured, sendMail } from "@/lib/mailer";
+import { mailConfigured, sendMailBatch } from "@/lib/mailer";
 import { route } from "@/lib/route";
 import { selectRows } from "@/lib/supabase";
 
@@ -83,27 +83,36 @@ export const GET = route("admin-broadcast-preview", async (request) => {
 });
 
 /**
- * POST /api/admin/broadcast { audience, leadersOnly, subject, message }
+ * POST /api/admin/broadcast { audience, leadersOnly, subject, message, excludeEmails? }
  * Sends an official email announcement to all matching Kosmodrome 2027
- * participants in one click.
+ * participants in one click via Resend's Batch Emails API (up to 100/request).
  */
 export const POST = route("admin-broadcast-send", async (request) => {
   const auth = await requireAdmin(request, OC);
   if (!auth.ok) return auth.response;
 
-  const body = await readJson(request, 24 * 1024);
+  const body = await readJson(request, 32 * 1024);
   if (!body.ok) return body.response;
   const input = (body.body ?? {}) as {
     audience?: Audience;
     leadersOnly?: boolean;
     subject?: string;
     message?: string;
+    excludeEmails?: string[];
   };
 
   const audience: Audience = input.audience ?? "verified";
   const leadersOnly = Boolean(input.leadersOnly);
   const subject = typeof input.subject === "string" ? input.subject.trim().slice(0, 160) : "";
   const message = typeof input.message === "string" ? input.message.trim().slice(0, 6000) : "";
+  const excludeSet = new Set(
+    Array.isArray(input.excludeEmails)
+      ? input.excludeEmails
+          .filter((e): e is string => typeof e === "string")
+          .map((e) => e.trim().toLowerCase())
+          .filter(Boolean)
+      : [],
+  );
 
   if (!["verified", "all", "beginner", "advanced"].includes(audience)) {
     return errorResponse(422, "Choose a valid audience.");
@@ -111,9 +120,14 @@ export const POST = route("admin-broadcast-send", async (request) => {
   if (!subject) return errorResponse(422, "Enter an email subject.");
   if (!message) return errorResponse(422, "Enter the email message body.");
 
-  const recipients = await collectRecipients(audience, leadersOnly);
+  const allRecipients = await collectRecipients(audience, leadersOnly);
+  const recipients = excludeSet.size
+    ? allRecipients.filter((r) => !excludeSet.has(r.email))
+    : allRecipients;
+  const skippedCount = allRecipients.length - recipients.length;
+
   if (recipients.length === 0) {
-    return errorResponse(422, "No matching participant emails found for this audience.");
+    return errorResponse(422, "No matching participant emails left to send for this audience.");
   }
 
   if (!mailConfigured()) {
@@ -123,40 +137,34 @@ export const POST = route("admin-broadcast-send", async (request) => {
     );
   }
 
-  let sent = 0;
-  let failed = 0;
-  const batchSize = 8;
+  const messages = recipients.map((r) => ({
+    to: r.email,
+    subject,
+    text:
+      `Hello Team ${r.teamName}${r.teamCode ? ` (${r.teamCode})` : ""},\n\n` +
+      `${message}\n\n` +
+      `—\nOrganising Committee\nKOSMODROME 2027 | Dhanak 2K27, IIST\nhttps://kosmodrome.dhanakiist.org`,
+  }));
 
-  for (let i = 0; i < recipients.length; i += batchSize) {
-    const batch = recipients.slice(i, i + batchSize);
-    const results = await Promise.all(
-      batch.map((r) => {
-        const personalized =
-          `Hello Team ${r.teamName}${r.teamCode ? ` (${r.teamCode})` : ""},\n\n` +
-          `${message}\n\n` +
-          `—\nOrganising Committee\nKOSMODROME 2027 | Dhanak 2K27, IIST\nhttps://kosmodrome.dhanakiist.org`;
-        return sendMail(r.email, subject, personalized);
-      }),
-    );
-    for (const ok of results) {
-      if (ok) sent += 1;
-      else failed += 1;
-    }
-  }
+  const { sent, failed, errorHint } = await sendMailBatch(messages);
 
   await audit(auth.actor, "admin_broadcast_email", audience, {
     leadersOnly,
     subject,
     totalRecipients: recipients.length,
+    skippedCount,
     sent,
     failed,
+    errorHint,
   });
 
   return okResponse({
     audience,
     leadersOnly,
     totalRecipients: recipients.length,
+    skippedCount,
     sent,
     failed,
+    errorHint,
   });
 });
