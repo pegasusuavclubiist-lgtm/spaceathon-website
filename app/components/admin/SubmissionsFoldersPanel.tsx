@@ -83,7 +83,7 @@ export function SubmissionsFoldersPanel({ token, actor }: { token: string; actor
     );
     setLoading(false);
     if (res.ok) setFolders(res.data.folders);
-    else toast({ title: "Failed to load team folders", body: res.message, tone: "warning" });
+    else toast({ title: "Failed to load team folders", description: res.message, tone: "warning" });
   }, [token, actor, trackFilter, toast]);
 
   useEffect(() => {
@@ -98,7 +98,7 @@ export function SubmissionsFoldersPanel({ token, actor }: { token: string; actor
     });
     setOpeningMaster(null);
     if (!res.ok) {
-      toast({ title: "OC Master Access failed", body: res.message, tone: "warning" });
+      toast({ title: "OC Master Access failed", description: res.message, tone: "warning" });
       return;
     }
     toast({ title: `Opening ${label} with OC Master Key`, tone: "success" });

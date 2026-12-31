@@ -75,7 +75,7 @@ export function ProblemsVaultPanel({ token, actor }: { token: string; actor: str
       setData(res.data);
       setReleaseNote(res.data.release.releaseNote || "");
     } else {
-      toast({ title: "Failed to load problem vault", body: res.message, tone: "warning" });
+      toast({ title: "Failed to load problem vault", description: res.message, tone: "warning" });
     }
   }, [token, actor, toast]);
 
@@ -113,11 +113,11 @@ export function ProblemsVaultPanel({ token, actor }: { token: string; actor: str
       } | null;
 
       if (!res.ok) {
-        toast({ title: "Encrypted upload failed", body: json?.error?.message || `HTTP ${res.status}`, tone: "warning" });
+        toast({ title: "Encrypted upload failed", description: json?.error?.message || `HTTP ${res.status}`, tone: "warning" });
       } else {
         toast({
           title: "Encrypted & stored in vault",
-          body: `${json?.data?.name ?? file.name} is AES-256-GCM encrypted and hidden until Release.`,
+          description: `${json?.data?.name ?? file.name} is AES-256-GCM encrypted and hidden until Release.`,
           tone: "success",
         });
         setName("");
@@ -144,19 +144,19 @@ export function ProblemsVaultPanel({ token, actor }: { token: string; actor: str
     );
     setBusy(false);
     if (!res.ok) {
-      toast({ title: "Action failed", body: res.message, tone: "warning" });
+      toast({ title: "Action failed", description: res.message, tone: "warning" });
       return;
     }
     if (action === "allot") {
       toast({
         title: "Random allotment complete",
-        body: `Allotted problem sets to ${String(res.data.allottedCount ?? 0)} verified team(s).`,
+        description: `Allotted problem sets to ${String(res.data.allottedCount ?? 0)} verified team(s).`,
         tone: "success",
       });
     } else if (action === "release") {
       toast({
         title: "Problem statements released!",
-        body: `Allotted ${String(res.data.allottedCount ?? 0)} team(s) · Emails sent: ${String(res.data.emailsSent ?? 0)}.`,
+        description: `Allotted ${String(res.data.allottedCount ?? 0)} team(s) · Emails sent: ${String(res.data.emailsSent ?? 0)}.`,
         tone: "success",
       });
     } else if (action === "hide") {
@@ -175,7 +175,7 @@ export function ProblemsVaultPanel({ token, actor }: { token: string; actor: str
       toast({ title: f.active ? "File retired" : "File re-activated", tone: "primary" });
       await load();
     } else {
-      toast({ title: "Update failed", body: res.message, tone: "warning" });
+      toast({ title: "Update failed", description: res.message, tone: "warning" });
     }
   }
 

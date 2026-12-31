@@ -15,6 +15,7 @@ import dynamic from "next/dynamic";
 export interface ToastInput {
   title: string;
   description?: string;
+  body?: string;
   tone?: "primary" | "success" | "warning";
   /** Optional action rendered as a small button, e.g. “Retry”. */
   action?: {
@@ -56,7 +57,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       const id = nextId.current + 1;
       nextId.current = id;
       setViewportRequested(true);
-      setToasts((current) => [...current, { ...input, id }].slice(-MAX_VISIBLE));
+      setToasts((current) => [...current, { ...input, description: input.description ?? input.body, id }].slice(-MAX_VISIBLE));
 
       const timer = setTimeout(() => {
         timers.current.delete(timer);

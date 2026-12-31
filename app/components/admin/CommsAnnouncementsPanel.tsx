@@ -87,12 +87,12 @@ export function CommsAnnouncementsPanel({ token, actor }: { token: string; actor
     );
     setSending(false);
     if (!res.ok) {
-      toast({ title: "Broadcast failed", body: res.message, tone: "warning" });
+      toast({ title: "Broadcast failed", description: res.message, tone: "warning" });
       return;
     }
     toast({
       title: "Broadcast email sent!",
-      body: `Delivered to ${res.data.sent}/${res.data.totalRecipients} recipient(s)${res.data.failed ? ` (${res.data.failed} failed)` : ""}.`,
+      description: `Delivered to ${res.data.sent}/${res.data.totalRecipients} recipient(s)${res.data.failed ? ` (${res.data.failed} failed)` : ""}.`,
       tone: "success",
     });
     setSubject("");
@@ -107,7 +107,7 @@ export function CommsAnnouncementsPanel({ token, actor }: { token: string; actor
     });
     setSavingAnn(false);
     if (!res.ok) {
-      toast({ title: "Failed to save announcements", body: res.message, tone: "warning" });
+      toast({ title: "Failed to save announcements", description: res.message, tone: "warning" });
       return;
     }
     setAnnouncements(next);

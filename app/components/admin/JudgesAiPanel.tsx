@@ -183,11 +183,11 @@ export function JudgesAiPanel({
       `/api/admin/judges?id=${encodeURIComponent(judgeId)}`,
     );
     if (!res.ok) {
-      toast({ title: "Remove failed", body: res.message, tone: "warning" });
+      toast({ title: "Remove failed", description: res.message, tone: "warning" });
       return;
     }
     toast({ title: `Removed judge ${judgeName}`, tone: "success" });
-    await loadAll();
+    await load();
   }
 
   async function removeTrialJudges() {
@@ -199,7 +199,7 @@ export function JudgesAiPanel({
       "/api/admin/judges?mode=trial",
     );
     if (!res.ok) {
-      toast({ title: "Remove trial judges failed", body: res.message, tone: "warning" });
+      toast({ title: "Remove trial judges failed", description: res.message, tone: "warning" });
       return;
     }
     toast({
@@ -207,7 +207,7 @@ export function JudgesAiPanel({
       body: res.data.removedCount === 0 ? "You can also remove any individual judge using the Remove button on their row." : undefined,
       tone: res.data.removedCount > 0 ? "success" : "primary",
     });
-    await loadAll();
+    await load();
   }
 
   async function openJudgePortalAsOc(judgeId: string, judgeName: string) {
@@ -216,7 +216,7 @@ export function JudgesAiPanel({
       targetId: judgeId,
     });
     if (!res.ok) {
-      toast({ title: "OC Master Access failed", body: res.message, tone: "warning" });
+      toast({ title: "OC Master Access failed", description: res.message, tone: "warning" });
       return;
     }
     toast({ title: `Opening ${judgeName}'s Judging Portal (OC Master Key)`, tone: "success" });
