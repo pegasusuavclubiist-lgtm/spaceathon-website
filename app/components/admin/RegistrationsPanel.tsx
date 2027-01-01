@@ -48,6 +48,10 @@ interface ManualMemberDraft {
   programme: string;
 }
 
+interface EditMemberDraft extends ManualMemberDraft {
+  originalPosition?: number;
+}
+
 const emptyMember = (): ManualMemberDraft => ({
   fullName: "",
   email: "",
@@ -98,6 +102,19 @@ export function RegistrationsPanel({
     emptyMember(),
   ]);
   const [addingManual, setAddingManual] = useState(false);
+
+  // Inline Edit Team state (works at any point in time, even after verification)
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [eTeamName, setETeamName] = useState("");
+  const [eTrack, setETrack] = useState<"Beginner" | "Advanced">("Beginner");
+  const [eCategory, setECategory] = useState<"iist" | "outsider">("outsider");
+  const [eFee, setEFee] = useState("499");
+  const [eUtr, setEUtr] = useState("");
+  const [eLeaderEmail, setELeaderEmail] = useState("");
+  const [eMembers, setEMembers] = useState<EditMemberDraft[]>([]);
+  const [eResendKeys, setEResendKeys] = useState(false);
+  const [eResendConfirm, setEResendConfirm] = useState(false);
+  const [savingEdit, setSavingEdit] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -345,13 +362,135 @@ export function RegistrationsPanel({
       });
     }
 
+    const parts: string[] = [];
+    if (res.data.confirmationEmail) {
+      parts.push(
+        `Confirmation mail: ${res.data.confirmationEmail.delivery} (${res.data.confirmationEmail.emailedCount} sent).`,
+      );
+    }
+    if (res.data.portal) {
+      parts.push(
+        `Portal keys (${res.data.portal.teamCode}): ${res.data.portal.delivery}${
+          res.data.portal.manualKeys.length
+            ? ` (${res.data.portal.manualKeys.length} shown above for manual handover)`
+            : ""
+        }.`,
+      );
+    }
     toast({
       title: successTitle,
-      description: res.data.confirmationEmail
-        ? `Confirmation email delivery: ${res.data.confirmationEmail.delivery} (${res.data.confirmationEmail.emailedCount} sent).`
-        : undefined,
+      description: parts.length > 0 ? parts.join(" ") : undefined,
       tone: "success",
     });
+    await load();
+  }
+
+  function startEditTeam(row: RegistrationRow) {
+    if (editingId === row.id) {
+      setEditingId(null);
+      return;
+    }
+    const sorted = [...row.team_members].sort((a, b) => a.position - b.position);
+    setEditingId(row.id);
+    setETeamName(row.team_name);
+    setETrack(row.track === "Advanced" ? "Advanced" : "Beginner");
+    setECategory(row.participant_category === "iist" ? "iist" : "outsider");
+    setEFee(String(row.fee_amount ?? (row.participant_category === "iist" ? 299 : 499)));
+    setEUtr(row.payment_utr ?? "");
+    setELeaderEmail(row.leader_email);
+    setEMembers(
+      sorted.length > 0
+        ? sorted.map((m) => ({
+            originalPosition: m.position,
+            fullName: m.full_name,
+            email: m.email,
+            college: m.college,
+            programme: m.programme,
+          }))
+        : [emptyMember()],
+    );
+    setEResendKeys(false);
+    setEResendConfirm(false);
+  }
+
+  async function saveEditTeam(e: React.FormEvent, row: RegistrationRow) {
+    e.preventDefault();
+    setSavingEdit(true);
+    const payload: Record<string, unknown> = {
+      editTeam: {
+        teamName: eTeamName.trim(),
+        track: eTrack,
+        leaderEmail: eLeaderEmail.trim() || eMembers[0]?.email.trim(),
+        participantCategory: eCategory,
+        feeAmount: Number(eFee),
+        paymentUtr: eUtr.trim() || null,
+        members: eMembers.map((m) => ({
+          ...(m.originalPosition !== undefined ? { originalPosition: m.originalPosition } : {}),
+          fullName: m.fullName.trim(),
+          email: m.email.trim(),
+          college: m.college.trim(),
+          programme: m.programme,
+        })),
+      },
+    };
+    if (eResendKeys && row.verification_status === "verified") {
+      payload.resendAllPortalKeys = true;
+    }
+    if (eResendConfirm && (row.payment_status ?? "pending") === "confirmed") {
+      payload.resendConfirmationEmail = true;
+    }
+
+    const res = await adminRequest<{
+      confirmationEmail?: {
+        delivery: string;
+        emailedCount: number;
+        subject: string;
+        previewText: string;
+      };
+      portal?: {
+        teamCode: string;
+        delivery: string;
+        manualKeys: Array<{ fullName: string; email: string; key: string }>;
+      };
+    }>(token, actor, "PATCH", `/api/admin/registrations/${row.id}`, payload);
+    setSavingEdit(false);
+
+    if (!res.ok) {
+      toast({ title: "Could not save team edits", description: res.message, tone: "warning" });
+      return;
+    }
+
+    if (
+      res.data.confirmationEmail ||
+      (res.data.portal && res.data.portal.manualKeys.length > 0)
+    ) {
+      setLastEmailNotice({
+        teamName: eTeamName.trim() || row.team_name,
+        delivery:
+          res.data.confirmationEmail?.delivery ??
+          res.data.portal?.delivery ??
+          "emailed",
+        subject:
+          res.data.confirmationEmail?.subject ??
+          `Updated portal keys for ${eTeamName.trim() || row.team_name}`,
+        previewText: res.data.confirmationEmail?.previewText ?? "",
+        manualKeys: res.data.portal?.manualKeys,
+      });
+    }
+
+    const parts: string[] = [];
+    if (res.data.portal) {
+      parts.push(`Portal keys reissued (${res.data.portal.delivery}).`);
+    }
+    if (res.data.confirmationEmail) {
+      parts.push(`Confirmation mail sent (${res.data.confirmationEmail.emailedCount}).`);
+    }
+    toast({
+      title: `Updated "${eTeamName.trim() || row.team_name}"`,
+      description: parts.length > 0 ? parts.join(" ") : "Team details saved.",
+      tone: "success",
+    });
+    setEditingId(null);
     await load();
   }
 
@@ -959,7 +1098,39 @@ export function RegistrationsPanel({
                       >
                         Verify &amp; Activate Portal
                       </Button>
-                    ) : null}
+                    ) : (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        disabled={busy}
+                        onClick={() => {
+                          if (
+                            window.confirm(
+                              `Reissue fresh portal keys and email them to all current members of "${row.team_name}"? Previous portal keys for this team will be replaced.`,
+                            )
+                          ) {
+                            void patchTeam(
+                              row,
+                              { resendAllPortalKeys: true },
+                              `Portal keys reissued & emailed for ${row.team_name}`,
+                            );
+                          }
+                        }}
+                      >
+                        Resend All Portal Keys
+                      </Button>
+                    )}
+
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      disabled={busy}
+                      onClick={() => startEditTeam(row)}
+                    >
+                      {editingId === row.id ? "Close Editor" : "Edit Team"}
+                    </Button>
 
                     <Button
                       type="button"
@@ -973,6 +1144,216 @@ export function RegistrationsPanel({
                     </Button>
                   </div>
                 </div>
+
+                {/* Inline Team & Member Editor */}
+                {editingId === row.id ? (
+                  <form
+                    onSubmit={(e) => void saveEditTeam(e, row)}
+                    className="mt-4 space-y-4 rounded-xl border border-primary/40 bg-background p-4"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="font-mono text-[0.65rem] uppercase tracking-[0.14em] text-primary">
+                          Edit Team &amp; Members (Preserves Signed Declarations &amp; IDs)
+                        </p>
+                        <p className="text-xs text-muted">
+                          Fix typos in team name, track, UTR, or member emails/names at any time, then optionally email fresh portal keys.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      <div>
+                        <label className="block text-xs font-medium text-foreground">Team Name</label>
+                        <input
+                          required
+                          value={eTeamName}
+                          onChange={(e) => setETeamName(e.target.value)}
+                          className={inputCls}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-foreground">Track</label>
+                        <select
+                          value={eTrack}
+                          onChange={(e) => setETrack(e.target.value as "Beginner" | "Advanced")}
+                          className={inputCls}
+                        >
+                          <option value="Beginner">Beginner</option>
+                          <option value="Advanced">Advanced</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-foreground">Category</label>
+                        <select
+                          value={eCategory}
+                          onChange={(e) => {
+                            const c = e.target.value as "iist" | "outsider";
+                            setECategory(c);
+                            setEFee(c === "iist" ? "299" : "499");
+                          }}
+                          className={inputCls}
+                        >
+                          <option value="iist">IISTian (₹299)</option>
+                          <option value="outsider">Outsider (₹499)</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-foreground">Fee (₹)</label>
+                        <input
+                          type="number"
+                          min={0}
+                          value={eFee}
+                          onChange={(e) => setEFee(e.target.value)}
+                          className={inputCls}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-foreground">Payment UTR</label>
+                        <input
+                          value={eUtr}
+                          onChange={(e) => setEUtr(e.target.value)}
+                          placeholder="UPI / UTR reference"
+                          className={inputCls}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-foreground">Leader Email</label>
+                        <input
+                          type="email"
+                          required
+                          value={eLeaderEmail}
+                          onChange={(e) => setELeaderEmail(e.target.value)}
+                          className={inputCls}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">
+                          Members ({eMembers.length} / 4)
+                        </p>
+                        {eMembers.length < 4 ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => setEMembers((prev) => [...prev, emptyMember()])}
+                          >
+                            + Add Member
+                          </Button>
+                        ) : null}
+                      </div>
+
+                      {eMembers.map((m, idx) => (
+                        <div
+                          key={idx}
+                          className="grid gap-2 rounded-lg border border-border bg-surface p-3 sm:grid-cols-[1fr_1fr_1fr_170px_auto]"
+                        >
+                          <input
+                            required
+                            placeholder={`Member ${idx + 1} full name`}
+                            value={m.fullName}
+                            onChange={(e) =>
+                              setEMembers((prev) =>
+                                prev.map((x, i) => (i === idx ? { ...x, fullName: e.target.value } : x)),
+                              )
+                            }
+                            className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground"
+                          />
+                          <input
+                            required
+                            type="email"
+                            placeholder="Email"
+                            value={m.email}
+                            onChange={(e) =>
+                              setEMembers((prev) =>
+                                prev.map((x, i) => (i === idx ? { ...x, email: e.target.value } : x)),
+                              )
+                            }
+                            className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground"
+                          />
+                          <input
+                            required
+                            placeholder="College / Institution"
+                            value={m.college}
+                            onChange={(e) =>
+                              setEMembers((prev) =>
+                                prev.map((x, i) => (i === idx ? { ...x, college: e.target.value } : x)),
+                              )
+                            }
+                            className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground"
+                          />
+                          <select
+                            value={m.programme}
+                            onChange={(e) =>
+                              setEMembers((prev) =>
+                                prev.map((x, i) => (i === idx ? { ...x, programme: e.target.value } : x)),
+                              )
+                            }
+                            className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground"
+                          >
+                            {programmeOptions.map((opt) => (
+                              <option key={opt} value={opt}>
+                                {opt}
+                              </option>
+                            ))}
+                          </select>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            disabled={eMembers.length <= 1}
+                            onClick={() => setEMembers((prev) => prev.filter((_, i) => i !== idx))}
+                          >
+                            ×
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
+                      <div className="flex flex-wrap gap-4 text-xs text-foreground">
+                        {row.verification_status === "verified" ? (
+                          <label className="flex cursor-pointer items-center gap-2">
+                            <input
+                              type="checkbox"
+                              checked={eResendKeys}
+                              onChange={(e) => setEResendKeys(e.target.checked)}
+                              className="accent-primary"
+                            />
+                            Reissue &amp; email portal keys to all updated members
+                          </label>
+                        ) : null}
+                        {pStatus === "confirmed" ? (
+                          <label className="flex cursor-pointer items-center gap-2">
+                            <input
+                              type="checkbox"
+                              checked={eResendConfirm}
+                              onChange={(e) => setEResendConfirm(e.target.checked)}
+                              className="accent-primary"
+                            />
+                            Also resend confirmation email
+                          </label>
+                        ) : null}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => setEditingId(null)}
+                        >
+                          Cancel
+                        </Button>
+                        <Button3D type="submit" size="sm" disabled={savingEdit}>
+                          {savingEdit ? "Saving…" : "Save Changes"}
+                        </Button3D>
+                      </div>
+                    </div>
+                  </form>
+                ) : null}
 
                 {/* Members */}
                 <div className="mt-4 overflow-x-auto rounded-lg border border-border bg-background">
